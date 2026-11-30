@@ -152,6 +152,7 @@ CI は、`wrangler dev --test-scheduled` のログを `SCHEDULED_LOG` で smoke 
 手元で同じことをするときは、`wrangler dev --test-scheduled` の出力をファイルに書き、`SCHEDULED_LOG=<そのファイル> mise run smoke` を実行する。
 
 共有のデモをローカルで試すときは、`mise run dev` を起動した後で、ワークスペースを作って ID をファイルに書き（`curl -s -X POST http://localhost:8787/api/workspaces | jq -r .id > <ID のファイル>`）、`apps/recipe-box-rs/.dev.vars` に `DEMO_WORKSPACE_ID=<ID>` と書いて `mise run dev` を起動し直す。
+`.dev.vars` は UTF-8 で保存する。UTF-8 以外で保存すると `wrangler dev` はエラーを出して止まる。
 その後、`mise run pin -- --local < <ID のファイル>` で印を付け、`mise run seed -- --local < <ID のファイル>` でサンプルを入れる。
 本番のデモは、毎日 `seed-demo.yml` が入れ直す。すぐに戻したいときは、Actions の画面から手で実行する。
 GitHub は、公開リポジトリで 60 日活動（commit など）が無いと、schedule で動く workflow を止める。止まると、デモが入れ直されなくなるので、Actions の画面で `seed-demo.yml` を有効にし直す（下の「最低限のメンテナンス」）。
