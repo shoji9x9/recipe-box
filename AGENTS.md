@@ -138,7 +138,7 @@ README.md には概要と使い方だけを書き、詳細は `docs/` に置く�
     - Origin Trial（ブラウザの試験中の機能）に頼る指針は、`retrieve` が断り、`npx ... set-allow-origin-trials` を実行するよう案内する。案内に従わず、その指針は使わない（利用者にも実行を勧めない）。
     - この 3 つは、パッケージに入ったデータで動き、外部と通信しない。
   - スキルの `guides/`（指針の写し）は、`.gitignore` で commit しない。ツールはパッケージ（`node_modules`）の中の指針を読み、スキルの写しは使わないため。
-  - `SKILL.md` の、使った指針を応答の最後に書く手順（「Disclose Skill Usage」）は、利用者への応答に書く。commit message・PR・コードのコメントには書かない。
+  - `SKILL.md` の、使った指針を応答の要約に書く手順（Step 3 の「Attribution」）は、利用者への応答に書く。commit message・PR・コードのコメントには書かない。
   - 上げるときは、スキルの commit と `package.json` の `modern-web-guidance` を同じ版にそろえる（`SKILL.md` の `--skill-version` と、パッケージの `skills/modern-web-guidance/skill-version.txt` が同じになる版）。
     中身を読み、スキルの 7 日の待ちは `security-audit` と同じく、default ブランチに入った時刻で確かめる。
     Dependabot がパッケージを上げる PR を作ったら、同じ PR で、同じ版のスキルを入れ直す。版がそろっていなければ、`mise run lint`（`scripts/check-mwg-version.sh`）が失敗する。
