@@ -166,7 +166,7 @@ GitHub は、公開リポジトリで 60 日活動（commit など）が無い�
 
 ### 本番のログ
 
-- アプリが出したログ（`src/error.rs` の、エラーを出す `log_error` と、定期の自動削除が終わったことなどを出す `log_info`）は、Workers のログ（`wrangler.toml` の `[observability]`）に残る。無料のプランでは、2026-11-30 までは 3 日残り、1 日 200,000 件までである。2026-12-01 からは 7 日残り、1 日 0.5 GB までに変わる（docs/security.md の「ログ」）。
+- アプリが出したログ（`src/error.rs` の、エラーを出す `log_error` と、定期の自動削除が終わったことなどを出す `log_info`）は、Workers のログ（`wrangler.toml` の `[observability]`）に残る。無料のプランでは 7 日残り、取り込みは 1 日 0.5 GB までである（docs/security.md の「ログ」）。
   Cloudflare のダッシュボードで、Worker（`recipe-box`）の Observability を開いて見る。ワークスペースの ID は、ログに出す前に伏せている（アプリが自分で出すログは、この 2 つの関数だけから出す。panic の文は伏せない。docs/security.md の「ログ」）。
 - リクエストの中で出したログの行には、Workers Logs が、そのリクエストのメソッド・パス・URL（クエリを含む）を付けるので、どの画面や API の失敗かが分かる（ヘッダー・Cookie・本文は付かない。確かめた範囲は docs/security.md の「ログ」）。
   定期の自動削除で出した行には、cron の式と予定の時刻が付く（本番の行で確かめた）。
@@ -368,7 +368,6 @@ GitHub は、公開リポジトリで 60 日活動が無いと、schedule で動
 | Cloudflare のデプロイのトークン（`CLOUDFLARE_API_TOKEN`） | 期限を付けたなら、切れる前に、同じ権限（上の「デプロイとレビューの準備」）で作り直し、Environment `production` の secret を差し替えて、古いトークンを消す |
 | `CLAUDE_CODE_OAUTH_TOKEN` | `claude setup-token` で作ったトークンには期限がある。切れると `claude-review.yml` が失敗するので、作り直して Environment `claude-review` の secret を差し替える |
 | 手元で調べるための読み取り専用の Cloudflare のトークン | 作ったなら、期限が切れる前に作り直すか、要らなければ消す |
-| `docs/security.md` と、この文書の「本番のログ」の料金 | 「2026-11-30 まで」と「2026-12-01 から」の 2 つを書いている。2026-12-01 を過ぎたら、新しい料金だけの書き方に直す |
 | `docs/security.md` の費用の表の「2026-11 時点」（`guide/about.md` にもある） | 料金と無料の範囲は変わる。公式の文書で確かめ直したら、値と時点を直す |
 | mise の Rust・Node の版と、`worker-build`・`worker`（`=0.9.0`）の固定 | `outdated.yml` の Issue と Dependabot で上げる。`worker-build`（`mise.toml`）と `worker`（`apps/recipe-box-rs/Cargo.toml`）は同じ版にそろえて一緒に上げる |
 | CI の `runs-on: ubuntu-latest` | 指す Ubuntu の版は GitHub が変える。CI が急に落ちたら、まずランナーの版の変化を疑う |

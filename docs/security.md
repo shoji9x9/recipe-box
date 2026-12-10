@@ -102,9 +102,9 @@ Worker の CPU 時間を抑えるため、ファイルの頭の部分（画像�
 ## ログ
 
 - Workers のログ（`wrangler.toml` の `[observability]`）を有効にし、アプリが `console` に出したもの（エラーなど）を、後から Cloudflare のダッシュボードで見られるようにする。
-  - 2026-11-30 までは、無料のプランでは 1 日 200,000 件まで、3 日残る。有料のプランでは月 2,000 万件まで含み（超えた分は 100 万件あたり $0.60）、7 日残る。
-  - 2026-12-01 からは、Cloudflare Observability の料金に変わる。無料のプランでは取り込みが 1 日 0.5 GB までで、7 日残る。上限に達すると、その日は UTC の 0 時まで取り込まれず、課金されない。
-    有料のプランでは、取り込みは月 50 GB まで含み（超えた分は 1 GB あたり $0.25）、保存は 10 GB-月まで含む（超えた分は 1 GB-月あたり $0.10）。
+  - 料金は Cloudflare Observability のもので、2026-12-01 から適用された。無料のプランでは取り込みが 1 日 0.5 GB までで、7 日残る。上限に達すると、次の UTC の 0 時まで取り込まれず、課金されない。
+    有料のプランでは、取り込みは月 50 GB まで含み（超えた分は 1 GB あたり $0.25）、保存は 10 GB-月まで含む（超えた分は 1 GB-月あたり $0.10）。7 日残る。
+    含まれる量は、Workers のログだけでなく、Traces など Observability のほかの機能と分け合う。
   - 公式の文書: [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/)・[Observability の料金](https://developers.cloudflare.com/observability/pricing/)・[Workers の料金](https://developers.cloudflare.com/workers/platform/pricing/)
 - ワークスペースの ID は、知ればそのワークスペースを読み書きできる鍵なので、ログに残さない。
   - アプリがログを出すときは、エラーもそうでない知らせも、ID を伏せてから出す（`src/error.rs` の `log_error` と `log_info`。アプリが自分で出すログは、この 2 つだけから出す）。
