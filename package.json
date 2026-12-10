@@ -9,7 +9,7 @@
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
-    "@commitlint/config-conventional": "^21.2.4",
+    "@commitlint/config-conventional": "^21.3.0",
     "@commitlint/types": "^21.2.3",
     "@types/node": "^26.6.6",
     "chrome-devtools-mcp": "1.13.0",
