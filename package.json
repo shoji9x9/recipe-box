@@ -19,6 +19,6 @@
     "modern-web-guidance": "1.0.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
-    "wrangler": "^4.166.0"
+    "wrangler": "^4.170.0"
   }
 }
