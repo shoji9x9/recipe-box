@@ -18,6 +18,9 @@ mise install    # mise.lock のとおりに Rust・Node・pnpm・各種の検査
 pnpm install    # wrangler・commitlint・vitest・TypeScript・chrome-devtools-mcp・modern-web-guidance などを入れ、lefthook の git フックを有効にする
 ```
 
+Intel の Mac（macos-x64）では、`mise install` が cargo-deny を入れられない。cargo-deny が 0.21 から Intel の Mac 向けのビルドを配っておらず、`mise.lock` にその版が無いためである。
+Linux（Windows では WSL）か Apple Silicon の Mac で開発する。
+
 ### よく使うコマンド
 
 | コマンド | 内容 |
@@ -349,6 +352,8 @@ Environment `production` は、「Deployment branches and tags」を「Selected 
   SQL が使う dataset と列の名前が変わっていないかも、introspection（上の「Monitors の作り方」）で確かめる。
 - D1 と R2 の保存量を、ダッシュボードの D1 と R2 の画面で見る。D1 が無料の範囲（1 つのデータベースで 500 MB）の 50 % を超えているか、R2 がアプリの上限（5 GB。無料の範囲の 10 GB-月の 50 %）を超えていれば、原因を調べる（Monitors の数の上限のため、保存量は知らせない。上の「Monitors の作り方」）。
 - `outdated.yml` の Issue にある mise のツールを、まとめて上げる（`mise install` の後に `mise lock`。AGENTS.md の「ツールの版」）。Node は、使っているメジャーの版のサポートの終わり（EOL）が近くないかも見る。
+  - 新しい版がプラットフォームの一部（Intel の Mac など）向けのビルドを配っていないと、`mise lock` は `refusing to replace locked version(s)` で失敗し、`mise.lock` を変えない。
+    そのプラットフォームを外してよいかを決めてから、`mise.lock` のそのツールの項目（`[[tools.<名前>]]` とその下）を消して `mise lock` をやり直す。外したプラットフォームは、上の「準備」に書く。
 
 ### schedule が止まらないようにする
 
