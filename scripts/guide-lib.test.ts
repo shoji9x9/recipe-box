@@ -135,6 +135,23 @@ describe("systemFonts", () => {
     );
   });
 
+  test("d2 0.10 の、空白と引用符を省いた形も書き換える", () => {
+    const minified = [
+      "<style>.d2-1 .text{font-family:d2-1-font-regular}",
+      "@font-face{font-family:d2-1-font-regular;src:url(data:font/woff2;base64,AAA=)}",
+      ".d2-1 .text-bold{font-family:d2-1-font-bold}",
+      "@font-face{font-family:d2-1-font-bold;src:url(data:font/woff2;base64,BBB=)}",
+      ".shape{shape-rendering:geometricPrecision}</style>",
+    ].join("");
+    expect(systemFonts(minified)).toBe(
+      [
+        `<style>.d2-1 .text{font-family:${SYSTEM_FONTS};}`,
+        `.d2-1 .text-bold{font-family:${SYSTEM_FONTS}; font-weight: 700;}`,
+        ".shape{shape-rendering:geometricPrecision}</style>",
+      ].join(""),
+    );
+  });
+
   test("OS のフォントの並びは、画面の文字（style.css の --font）と同じ", () => {
     const css = readFileSync("apps/recipe-box-rs/public/assets/style.css", "utf8");
     expect(css.match(/^\s*--font: (.+);$/m)?.[1]).toBe(SYSTEM_FONTS);

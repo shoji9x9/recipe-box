@@ -107,13 +107,19 @@ export const SYSTEM_FONTS =
  * - 文字の class のフォントを、OS のフォントの並び（SYSTEM_FONTS）にする。太字は太さ（700）を書く。
  * 斜体は、日本語の斜体の字形が無いので、図の元で使わない（guide/_style.d2）。
  * d2 の出力の形が変わって書き換えられなければ、失敗させる（黙ってフォントを埋め込んだ図を作らない）。
+ * CSS は、0.10 から空白と引用符を省いた形（`.d2-1 .text{font-family:d2-1-font-regular}`・`src:url(data:...)`）で出る。
+ * 0.9 までの形（空白と引用符がある）も読む。
  */
 export function systemFonts(svg: string): string {
   let out = svg;
   for (const { kind, className, style } of D2_FONTS) {
-    const rule = new RegExp(`(\\.d2-\\d+ \\.${className} \\{\\s*font-family: )"d2-\\d+-font-${kind}";`, "g");
+    // 0.10 の形は、最後の宣言の後に ; が無い（} が続く）。
+    const rule = new RegExp(
+      `(\\.d2-\\d+ \\.${className} ?\\{\\s*font-family: ?)"?d2-\\d+-font-${kind}"?(?:;|(?=\\s*\\}))`,
+      "g",
+    );
     const face = new RegExp(
-      `\\n?@font-face \\{\\s*font-family: d2-\\d+-font-${kind};\\s*src: url\\("data:[^"]*"\\);\\s*\\}`,
+      `\\n?@font-face ?\\{\\s*font-family: ?d2-\\d+-font-${kind};\\s*src: ?url\\("?data:[^")]*"?\\);?\\s*\\}`,
       "g",
     );
     const rules = out.match(rule)?.length ?? 0;
