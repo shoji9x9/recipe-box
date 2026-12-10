@@ -19,7 +19,7 @@ pnpm install    # wrangler・commitlint・vitest・TypeScript・chrome-devtools-
 ```
 
 Intel の Mac（macos-x64）では、`mise install` が cargo-deny を入れられない。cargo-deny が 0.21 から Intel の Mac 向けのビルドを配っておらず、`mise.lock` にその版が無いためである。
-Linux（WSL を含む）・Apple Silicon の Mac・Windows で開発する。
+Linux（Windows では WSL）か Apple Silicon の Mac で開発する。
 
 ### よく使うコマンド
 
