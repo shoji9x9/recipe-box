@@ -25,7 +25,7 @@ function git(cwd: string, ...args: string[]) {
 }
 
 function fakeCli(bin: string, name: string, body: string) {
-  writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >>"$FAKE_LOG"\n${body}\n`);
+  writeFileSync(join(bin, name), `#!/bin/sh\nprintf '%s\\n' "${name} $*" >>"$FAKE_LOG"\n${body}\n`);
   chmodSync(join(bin, name), 0o755);
 }
 
@@ -145,7 +145,8 @@ test("タブを開けなくても、警告を出して 0 で終わる", () => {
   const fx = makeWorkspace();
   const res = run(fx, { FAKE_TAB_RC: "1" });
   assert.equal(res.status, 0, res.out);
-  assert.match(res.stderr, /警告/);
+  assert.ok(tabCreated(res.calls, fx), res.calls);
+  assert.match(res.stderr, /タブで Issue を開けなかった/);
 });
 
 test("ワークスペースの commit が origin/main に入っていなければ（fork の PR など）、何も動かさずに 0 以外で終わる", () => {
