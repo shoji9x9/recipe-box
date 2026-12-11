@@ -14,6 +14,8 @@ README.md には概要と使い方だけを書き、詳細は `docs/` に置く�
 ## ブランチと PR
 
 - main に直接 commit しない。ブランチを切って PR を作る。
+  - Orca のワークスペース（[docs/orca-workspace.md](docs/orca-workspace.md)）では、Orca が作って checkout したブランチをそのまま使い、別のブランチを作らない。
+    Issue のブランチを 1 つにし、ワークスペースを削除するときに、merge 済みのブランチを消せるようにするため。
 - PR は squash でマージする（`gh pr merge --squash`）。PR のタイトルが、そのまま main の commit message になる。
   タイトルは Conventional Commits の形（`feat: ...`・`fix: ...`・`chore: ...` など）にし、本文には変更の理由を書く。
 - 外から見える挙動（API の応答・上限・画面）が変わる PR は、タイトルを `feat:` か `fix:` にし、それを書いた文書（冒頭の決まりのとおり、`docs/spec.md`・`docs/security.md`・`README.md` の使い方・`guide/about.md` など）も同じ PR で直す。

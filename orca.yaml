@@ -1,0 +1,16 @@
+# Orca がこのリポジトリのワークスペースを作るときと削除するときに読む設定。
+# 使い方は docs/orca-workspace.md にある。
+scripts:
+  # setup と archive は、ワークスペースを作業ディレクトリにして実行される。
+  # ブランチで変えたスクリプト（fork の PR など）を動かさないため、primary checkout のパスで指す。
+  # primary checkout は Orca に登録したフォルダ（ORCA_ROOT_PATH）で、無ければ git の main worktree を使う。
+  setup: |
+    bash "${ORCA_ROOT_PATH:-$(git worktree list --porcelain | sed -n '1s/^worktree //p')}/scripts/orca-setup.sh"
+  archive: |
+    bash "${ORCA_ROOT_PATH:-$(git worktree list --porcelain | sed -n '1s/^worktree //p')}/scripts/orca-archive.sh"
+setupAgentStartupPolicy: wait-for-setup
+# Orca が作って checkout したブランチで作業させる（AGENTS.md の「ブランチと PR」）。
+issueCommand: "{{artifact_url}} に着手して下さい。Orca が作った今のブランチで作業し、別のブランチを作らないで下さい。"
+defaultTabs:
+  - title: Agent
+  - title: Terminal

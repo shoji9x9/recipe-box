@@ -21,6 +21,8 @@ pnpm install    # wrangler・commitlint・vitest・TypeScript・chrome-devtools-
 Intel の Mac（macos-x64）では、`mise install` が cargo-deny を入れられない。cargo-deny が 0.21 から Intel の Mac 向けのビルドを配っておらず、`mise.lock` にその版が無いためである。
 Linux（Windows では WSL）か Apple Silicon の Mac で開発する。
 
+[Orca](https://orca.dev/) で Issue からワークスペースを作るときは、ここまでを `orca.yaml` の setup が行う（[orca-workspace.md](orca-workspace.md)）。
+
 ### よく使うコマンド
 
 | コマンド | 内容 |
@@ -92,6 +94,8 @@ commit のときは、lefthook が整形・静的解析・gitleaks・commitlint 
 | `seed/` | デモのサンプルのレシピ（`recipes.json`）と写真（`photos/`。出典と許諾は `photos/SOURCES.md`） |
 | `scripts/mwg.sh` | Web の作り方の指針（modern-web-guidance）を、固定した版で、利用統計を送らずに、読むだけのサブコマンドで引く（`mise run mwg`）。単体テストは `scripts/mwg.test.ts` |
 | `scripts/check-mwg-version.sh` | modern-web-guidance のスキルとパッケージの版がそろっているかを確かめる（`mise run lint`）。単体テストは `scripts/mwg.test.ts` |
+| `scripts/orca-setup.sh` | Orca がワークスペースを作った後に、依存を入れ、紐付いた Issue を内蔵ブラウザで開く（`orca.yaml`。[orca-workspace.md](orca-workspace.md)）。Issue を開く部分は `scripts/orca-open-issue.ts`。単体テストは `scripts/orca-setup.test.ts` |
+| `scripts/orca-archive.sh` | Orca がワークスペースを削除する前に、merge 済みの PR のブランチを消す（`orca.yaml`）。判定は `scripts/orca-archive.ts` にあり、単体テストは `scripts/orca-archive.test.ts` |
 | `scripts/smoke-test.ts` | ローカルの Worker に API を呼んで確かめるスクリプト（`mise run smoke`。CI でも使う） |
 | `scripts/pin-workspace.ts` | ワークスペースに、自動削除と削除から外す印を付ける・外す管理用のスクリプト（`mise run pin`）。出力の読み方は `scripts/pin-lib.ts` にあり、単体テストは `scripts/pin-lib.test.ts` |
 | `scripts/check-cleanup.ts` | 定期の自動削除の結果（`cleanup_runs`）を確かめるスクリプト（`mise run check-cleanup`。`seed-demo.yml` と CI が使う）。出力の読み方と判定は `scripts/cleanup-check-lib.ts` にあり、単体テストは `scripts/cleanup-check-lib.test.ts` |
