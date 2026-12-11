@@ -5,7 +5,7 @@
 // そこで、今の commit が merge 済みの PR の head（GitHub が refs/pull/<番号>/head に残す）の祖先か同じであれば、
 // ブランチの変更はすべてその PR に入っていて、main に取り込まれたと判定する。
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const worktree = process.env.ORCA_WORKTREE_PATH || process.cwd();
@@ -41,13 +41,14 @@ function done(message: string): never {
   throw new Stop(0);
 }
 
-// primary checkout は Orca に登録したフォルダ（ORCA_ROOT_PATH）である。無ければ git の main worktree を使う。
-const primary = process.env.ORCA_ROOT_PATH || git("worktree", "list", "--porcelain").match(/^worktree (.*)$/m)?.[1] || "";
+/** primary checkout。Orca に登録したフォルダ（ORCA_ROOT_PATH）である。無ければ git の main worktree を使う（main() で決める）。 */
+let primary = "";
 
 /**
  * primary checkout の .worktreeinclude で運んだファイルは git が無視するので、git worktree remove は変更があっても消す。
  * ワークスペースのファイルが primary checkout のものと違うか、ワークスペースにだけあれば、変更を失わないように削除を止める。
  * ワークスペースに無いファイルは、削除しても何も失わないので止めない。
+ * 挙げられるのはファイルだけである。ディレクトリは比べられないので、削除を止める。
  */
 function checkIncludedFiles() {
   const top = git("rev-parse", "--show-toplevel");
@@ -60,8 +61,9 @@ function checkIncludedFiles() {
     .filter((path) => {
       const mine = join(top, path);
       if (!existsSync(mine)) return false;
+      if (!statSync(mine).isFile()) fail(`.worktreeinclude の ${path} はファイルでないので、比べられない`);
       const theirs = join(primary, path);
-      return !existsSync(theirs) || !readFileSync(mine).equals(readFileSync(theirs));
+      return !existsSync(theirs) || !statSync(theirs).isFile() || !readFileSync(mine).equals(readFileSync(theirs));
     });
   if (changed.length > 0) {
     fail(
@@ -73,7 +75,19 @@ function checkIncludedFiles() {
 
 type Pr = { number: number; state: string; headRefName: string; headRefOid: string; isCrossRepository: boolean };
 
+/**
+ * 確かめた後にエージェントが変えていないかを確かめる。運んだファイル・commit していない変更・ブランチの指す commit。
+ * 消す前に毎回呼ぶ（git worktree remove は、commit していない変更があっても、Orca の削除で消えるため）。
+ */
+function checkUnchanged(branch: string, head: string) {
+  checkIncludedFiles();
+  const dirty = git("status", "--porcelain");
+  if (dirty !== "") fail(`${branch} の PR は merge 済みだが、commit していない変更があるので、ブランチを消さない\n${dirty}`);
+  if (git("rev-parse", `refs/heads/${branch}`) !== head) fail(`確かめた後に ${branch} へ commit されたので、ブランチを消さない`);
+}
+
 function main() {
+  primary = process.env.ORCA_ROOT_PATH || git("worktree", "list", "--porcelain").match(/^worktree (.*)$/m)?.[1] || "";
   // 確かめた後にエージェントが変えることがあるので、最初とブランチを消す直前の 2 回確かめる。
   checkIncludedFiles();
 
@@ -105,8 +119,7 @@ function main() {
 
   // 確かめる commit を先に決める。確かめた後に commit されると、ブランチを消すときの update-ref が拒否する。
   const head = git("rev-parse", "HEAD");
-  const dirty = git("status", "--porcelain");
-  if (dirty !== "") fail(`${branch} の PR は merge 済みだが、commit していない変更があるので、ブランチを消さない\n${dirty}`);
+  checkUnchanged(branch, head);
 
   let included: Pr | undefined;
   for (const pr of merged) {
@@ -125,8 +138,8 @@ function main() {
   if (included === undefined) done(`${branch} に merge 済みの PR へ入っていない commit があるので、ブランチを残す`);
 
   // remote のブランチを local より先に消す。local を消した後に remote の削除が失敗すると、再実行で判定できない。
-  checkIncludedFiles();
   const remote = run("git", ["ls-remote", "--exit-code", "--heads", "origin", `refs/heads/${branch}`]);
+  checkUnchanged(branch, head);
   if (remote.status === 2) {
     console.log(`remote のブランチ ${branch} は既に無い`);
   } else if (remote.status !== 0) {
@@ -142,8 +155,14 @@ function main() {
 
   // checkout しているブランチは消せないので、確かめた commit で detached HEAD にしてから消す。
   // 確かめた後に commit されていれば、ブランチが確かめた commit を指さないので、update-ref が削除を拒否する。
+  checkUnchanged(branch, head);
   git("checkout", "--quiet", "--detach", head);
-  git("update-ref", "-d", `refs/heads/${branch}`, head);
+  const del = run("git", ["update-ref", "-d", `refs/heads/${branch}`, head]);
+  if (del.status !== 0) {
+    // ブランチを checkout し直し、再実行で判定できるようにする（detached HEAD のままだと、消すブランチが無いとみなす）。
+    git("checkout", "--quiet", branch);
+    fail(`確かめた後に ${branch} へ commit されたので、local のブランチを消さない: ${del.stderr}`);
+  }
   console.log(`local のブランチ ${branch} を消した（PR #${included.number} は merge 済み）`);
 }
 

@@ -34,6 +34,7 @@ Issue と PR は、PR の本文の `Closes #<番号>` で結び付ける。
 ### コピーするファイル
 
 `.worktreeinclude` は、git が無視するファイルのうち、primary checkout から新しいワークスペースにコピーするものを、1 行に 1 つのパスで挙げる（glob は使えない）。
+挙げるのはファイルだけにする。削除のときにワークスペースのものと primary checkout のものを比べるが、ディレクトリは比べられないので、削除が止まる。
 
 | パス | 中身 |
 | --- | --- |
@@ -62,10 +63,11 @@ Orca が作ったワークスペースで、`scripts/orca-setup.sh` が次のこ
 
 PR を merge した後に、Orca の画面で、ワークスペースの「ワークツリーを削除」を選ぶ。
 
-Orca は、`orca.yaml` の archive を、ワークスペースを作業ディレクトリにして実行する。
+Orca は、primary checkout の `orca.yaml` の archive を、ワークスペースを作業ディレクトリにして実行する。
 archive は、ブランチで変えたスクリプトで削除を判定しないように、primary checkout の `scripts/orca-archive.sh` を指す。
 primary checkout は Orca に登録したフォルダ（`ORCA_ROOT_PATH`）で、この変数が無ければ git の main worktree を使う。
 `scripts/orca-archive.sh` は、primary checkout の mise の node で `scripts/orca-archive.ts` を動かす。
+primary checkout は main を checkout し、`git pull` で最新にしておく。primary checkout にこのスクリプトが無いと、archive が失敗し、Orca はワークスペースを削除しない。
 
 `scripts/orca-archive.ts` は、今のブランチを、次のすべてを満たすときに消す。
 
@@ -89,7 +91,7 @@ Orca もワークスペースを削除するときに local のブランチを�
 
 ### 削除を止めるとき
 
-次のときは、何も消さずにスクリプトが失敗し、Orca はワークスペースを削除しない。失敗の理由はスクリプトの出力にある。理由を取り除いてから、もう一度削除する。
+次のときは、ブランチを消さずにスクリプトが失敗し、Orca はワークスペースを削除しない。失敗の理由はスクリプトの出力にある。理由を取り除いてから、もう一度削除する。
 
 - `.worktreeinclude` に挙げたファイルが、ワークスペースで primary checkout のものと違うか、ワークスペースにだけある。
   これらのファイルは git が無視するので、git はワークスペースを消すときに変更を確かめないからである。残すなら primary checkout へコピーし、要らなければ消してから削除する。
@@ -98,4 +100,5 @@ Orca もワークスペースを削除するときに local のブランチを�
 - PR の head を fetch できず、PR に入ったかを判定できない。
 - PR は merge 済みだが、commit していない変更が残っている。
 - remote のブランチを消せない。
-- 確かめた後に、local のブランチへ commit された。
+- 確かめた後に、local のブランチへ commit されたか、commit していない変更が入った。
+  remote のブランチを消す直前と、local のブランチを消す直前にも確かめる。remote を消した後に commit されたときは、remote のブランチは消えたままで、local のブランチを checkout し直して失敗する。

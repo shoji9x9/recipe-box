@@ -225,10 +225,31 @@ test.each([["merge-base"], ["ls-remote"]])(
     wrapGit(fx, trigger, "GIT -c user.name=t -c user.email=t@example.com commit --quiet --allow-empty -m late");
     const res = run(fx, [pr("MERGED", head)]);
     assert.notEqual(res.status, 0, res.out);
-    assert.ok(localBranches(fx.repo).includes(BRANCH));
+    assertKept(fx);
+    assert.equal(git(fx.repo, "branch", "--show-current"), BRANCH);
     assert.equal(git(fx.repo, "log", "-1", "--format=%s", BRANCH), "late");
   },
 );
+
+test("ls-remote の後に commit していない変更が入れば、何も消さずに 0 以外で終わる", () => {
+  const fx = makeRepo();
+  const head = squashIntoOriginMain(fx);
+  wrapGit(fx, "ls-remote", `printf 'late\\n' >"${join(fx.repo, "a.txt")}"`);
+  const res = run(fx, [pr("MERGED", head)]);
+  assert.equal(res.status, 1, res.out);
+  assert.match(res.out, /commit していない変更/);
+  assertKept(fx);
+});
+
+test("detached HEAD にした後にブランチが動かされれば、ブランチを checkout し直して 0 以外で終わる", () => {
+  const fx = makeRepo();
+  const head = squashIntoOriginMain(fx);
+  wrapGit(fx, "checkout", `GIT branch --quiet -f ${BRANCH} HEAD~1 2>/dev/null`);
+  const res = run(fx, [pr("MERGED", head)]);
+  assert.equal(res.status, 1, res.out);
+  assert.ok(localBranches(fx.repo).includes(BRANCH));
+  assert.equal(git(fx.repo, "branch", "--show-current"), BRANCH);
+});
 
 test.each([
   ["別のブランチ（PR が無い）", (fx: Repo) => git(fx.repo, "checkout", "--quiet", "-b", "other")],
@@ -290,6 +311,16 @@ test("運んだファイルがワークスペースにだけあれば、ワー�
   const res = run(fx, [], { ORCA_WORKTREE_PATH: wt });
   assert.equal(res.status, 1, res.out);
   assert.match(res.out, /only-wt\.json/);
+});
+
+test("運んだパスがワークスペースでディレクトリなら、比べられないので、削除を止める", () => {
+  const fx = makeRepo();
+  const wt = makeWorktree(fx, "original\n");
+  writeFileSync(join(fx.repo, ".worktreeinclude"), "local.json\ndir\n");
+  mkdirSync(join(wt, "dir"));
+  const res = run(fx, [], { ORCA_WORKTREE_PATH: wt });
+  assert.equal(res.status, 1, res.out);
+  assert.match(res.out, /dir はファイルでない/);
 });
 
 test("運んだファイルが primary checkout と同じなら、削除を止めない", () => {
