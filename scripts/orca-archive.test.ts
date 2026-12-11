@@ -116,6 +116,30 @@ test("squash で merge 済みの PR に今の commit が入っていれば、loc
   assert.equal(git(fx.repo, "rev-parse", "HEAD"), head);
 });
 
+test("ほかの worktree も同じブランチを checkout していれば、local と remote のブランチを残して 0 で終わる", () => {
+  const fx = makeRepo();
+  const head = squashIntoOriginMain(fx);
+  // git worktree add は checkout 済みのブランチを断るので、--force で 2 つ目の worktree にも checkout する（Issue #101）。
+  const other = join(fx.root, "other");
+  git(fx.repo, "worktree", "add", "--quiet", "--force", other, BRANCH);
+  const res = run(fx, [pr("MERGED", head)]);
+  assert.equal(res.status, 0, res.out);
+  assert.match(res.out, /ほかの worktree も checkout している/);
+  assertKept(fx);
+  assert.equal(git(fx.repo, "branch", "--show-current"), BRANCH, "detached HEAD にしない");
+  assert.equal(git(other, "rev-parse", "HEAD"), head);
+});
+
+test("同じブランチを checkout していない worktree があっても、ブランチを消す", () => {
+  const fx = makeRepo();
+  const head = squashIntoOriginMain(fx);
+  git(fx.repo, "worktree", "add", "--quiet", "--detach", join(fx.root, "other"), head);
+  const res = run(fx, [pr("MERGED", head)]);
+  assert.equal(res.status, 0, res.out);
+  assert.ok(!localBranches(fx.repo).includes(BRANCH));
+  assert.ok(!remoteHas(fx, BRANCH));
+});
+
 test("remote のブランチを GitHub が既に消していれば、local だけを消して 0 で終わる", () => {
   const fx = makeRepo();
   const head = squashIntoOriginMain(fx);

@@ -86,6 +86,18 @@ function checkUnchanged(branch: string, head: string) {
   if (git("rev-parse", `refs/heads/${branch}`) !== head) fail(`確かめた後に ${branch} へ commit されたので、ブランチを消さない`);
 }
 
+/**
+ * ほかの worktree も同じブランチを checkout していれば、ブランチを消さずに 0 で終わる。
+ * git update-ref -d は、ほかの worktree が checkout しているブランチも消すので、その worktree が commit の無いブランチに残る（Issue #101）。
+ */
+function checkOtherWorktrees(branch: string) {
+  const line = `branch refs/heads/${branch}`;
+  const count = git("worktree", "list", "--porcelain")
+    .split("\n")
+    .filter((l) => l === line).length;
+  if (count > 1) done(`${branch} はほかの worktree も checkout しているので、local と remote のブランチを残す`);
+}
+
 function main() {
   primary = process.env.ORCA_ROOT_PATH || git("worktree", "list", "--porcelain").match(/^worktree (.*)$/m)?.[1] || "";
   // 確かめた後にエージェントが変えることがあるので、最初とブランチを消す直前の 2 回確かめる。
@@ -137,6 +149,8 @@ function main() {
   // merge の後に commit を足していれば、その commit は PR に入っていないので消さない。
   if (included === undefined) done(`${branch} に merge 済みの PR へ入っていない commit があるので、ブランチを残す`);
 
+  checkOtherWorktrees(branch);
+
   // remote のブランチを local より先に消す。local を消した後に remote の削除が失敗すると、再実行で判定できない。
   const remote = run("git", ["ls-remote", "--exit-code", "--heads", "origin", `refs/heads/${branch}`]);
   checkUnchanged(branch, head);
@@ -156,6 +170,7 @@ function main() {
   // checkout しているブランチは消せないので、確かめた commit で detached HEAD にしてから消す。
   // 確かめた後に commit されていれば、ブランチが確かめた commit を指さないので、update-ref が削除を拒否する。
   checkUnchanged(branch, head);
+  checkOtherWorktrees(branch);
   git("checkout", "--quiet", "--detach", head);
   const del = run("git", ["update-ref", "-d", `refs/heads/${branch}`, head]);
   if (del.status !== 0) {
