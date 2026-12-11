@@ -1,0 +1,5 @@
+# Orca が新しいワークスペースにコピーする、git が無視するファイル（1 行に 1 つのパス。glob は使えない）。
+# 削除のときに scripts/orca-archive.ts が、primary checkout のものと同じかを確かめる（docs/orca-workspace.md）。
+.claude/settings.local.json
+.config/skills/shoji9x9/browser-test.local.jsonc
+apps/recipe-box-rs/.dev.vars

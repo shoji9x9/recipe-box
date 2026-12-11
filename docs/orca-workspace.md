@@ -1,0 +1,101 @@
+# Orca でワークスペースを作って削除する
+
+[Orca](https://orca.dev/) の画面から、Issue に着手するワークスペース（git worktree）を作り、作業が終わったら削除する手順。
+Orca が読む設定は、リポジトリの直下の `orca.yaml` と `.worktreeinclude` に置く。
+
+## 設定の中身
+
+| ファイル | 設定 | 役割 |
+| --- | --- | --- |
+| `orca.yaml` | `scripts.setup` | ワークスペースを作った後に `scripts/orca-setup.sh` を実行する |
+| `orca.yaml` | `scripts.archive` | ワークスペースを削除する前に、primary checkout の `scripts/orca-archive.sh` を実行する |
+| `orca.yaml` | `setupAgentStartupPolicy` | `wait-for-setup` にして、依存のインストールが終わってからエージェントを起動する |
+| `orca.yaml` | `issueCommand` | Issue から作る画面で、エージェントに渡す最初の指示を「`<Issue の URL>` に着手して下さい。Orca が作った今のブランチで作業し、別のブランチを作らないで下さい。」にする |
+| `orca.yaml` | `defaultTabs` | エージェントのタブ（Agent）とターミナルのタブ（Terminal）を開く |
+| `.worktreeinclude` | — | git が無視するローカルの設定のうち、新しいワークスペースにコピーするもの（下の「コピーするファイル」） |
+
+設定の項目と書き方は、Orca のドキュメント（<https://orca.dev/docs/model/orca-yaml>）にある。
+`issueCommand` はエージェントごとに分けられないので、どのエージェントでも通じる、ふつうの文にしている。
+primary checkout に `.orca/issue-command` を置くと、`orca.yaml` の `issueCommand` より優先される。
+
+### Orca の設定
+
+コマンドの出所（`orca.yaml` とローカルの設定のどちらのスクリプトを実行するか）は、`orca.yaml` には書けず、Orca の設定で決める。
+設定の「Project Settings」でプロジェクト（`recipe-box`）を開き、「Hooks & cleanup」の「詳細設定」の「コマンドソース」で「orca.yaml のみ」を選ぶ。
+選んでいなければ、Orca はローカルの設定の setup が空でないときにローカルのほうを実行し、`orca.yaml` の setup を実行しない。
+同じ画面の「セットアップが完了するまで待ってから Agent を開始してください」もオンにする（`setupAgentStartupPolicy` とそろえる）。
+
+### ブランチ
+
+作業には、Orca がワークスペースを作るときに作って checkout するブランチ（`<利用者名>/<ワークスペースの名前>` の形）をそのまま使い、別のブランチを作らない（AGENTS.md の「ブランチと PR」）。
+こうすると、Issue の作業のブランチは local に 1 つだけになり、使わないブランチが残らない。
+Issue と PR は、PR の本文の `Closes #<番号>` で結び付ける。
+
+### コピーするファイル
+
+`.worktreeinclude` は、git が無視するファイルのうち、primary checkout から新しいワークスペースにコピーするものを、1 行に 1 つのパスで挙げる（glob は使えない）。
+
+| パス | 中身 |
+| --- | --- |
+| `.claude/settings.local.json` | Claude Code の、人ごとの設定 |
+| `.config/skills/shoji9x9/browser-test.local.jsonc` | `browser-test` スキルの、人ごとの設定（本番の URL など） |
+| `apps/recipe-box-rs/.dev.vars` | `wrangler dev` が読む、ローカル用の値（共有のデモの ID。`docs/development.md` の「CI と CD」） |
+
+スキルの人ごとの設定（`.config/skills/shoji9x9/*.local.jsonc`）を足したら、ここにも足す。
+
+## 作る
+
+1. Orca の画面で、Issue からワークスペースを作る画面を開き、対象の Issue を選ぶ。
+2. エージェント（Claude Code など）を選び、作成する。
+
+Orca が作ったワークスペースで、`scripts/orca-setup.sh` が次のことを行う。
+
+1. `mise trust`・`mise install`・`pnpm install --frozen-lockfile` を実行する（`pnpm install` が lefthook の git フックも有効にする）。
+2. ワークスペースに紐付いた GitHub の Issue を `orca reference list` で調べ、`orca tab create` で内蔵ブラウザのタブに開く（`scripts/orca-open-issue.ts`）。
+
+1 が失敗すると、セットアップは失敗し、エージェントは起動しない。
+2 は画面の補助なので、紐付きを取得できないときやタブを開けないときも、警告を出してセットアップを終える。
+
+セットアップが終わると、エージェントのタブとターミナルのタブが開き、エージェントは `issueCommand` の指示で Issue の作業を始める。
+
+## 削除する
+
+PR を merge した後に、Orca の画面で、ワークスペースの「ワークツリーを削除」を選ぶ。
+
+Orca は、`orca.yaml` の archive を、ワークスペースを作業ディレクトリにして実行する。
+archive は、ブランチで変えたスクリプトで削除を判定しないように、primary checkout の `scripts/orca-archive.sh` を指す。
+primary checkout は Orca に登録したフォルダ（`ORCA_ROOT_PATH`）で、この変数が無ければ git の main worktree を使う。
+`scripts/orca-archive.sh` は、primary checkout の mise の node で `scripts/orca-archive.ts` を動かす。
+
+`scripts/orca-archive.ts` は、今のブランチを、次のすべてを満たすときに消す。
+
+- このリポジトリの同じ名前のブランチの PR が merge 済みである。fork の PR は数えない。
+- このリポジトリの同じ名前のブランチの open の PR が無い。
+- 今の commit が、merge 済みの PR の head（GitHub が `refs/pull/<番号>/head` に残す commit）と同じか、その祖先である。
+
+PR は squash で取り込むので、ブランチの commit は main の祖先にならない。
+そのため、main ではなく PR の head と比べる。PR の head までの変更は、squash した commit で main に入っている。
+merge の後にブランチへ commit を足していれば、その commit は PR に入っていないので、ブランチを残す。
+
+消すときは、remote を消してから local を消す。
+
+- remote のブランチは、GitHub が merge したときに消す（「merge したブランチを自動で削除する」設定）。残っていて、local と同じ commit を指すときだけ、このスクリプトが消す。
+  local と違う commit を指すときは、別の場所から push した commit が PR に入ったかを確かめていないので、残す。
+- local のブランチは、squash で取り込んだので git が merge 済みとみなさず、Orca の削除では残る。このスクリプトが、同じ commit の detached HEAD にしてから消す。
+
+満たさなければ、ブランチを残して 0 で終わり、Orca はワークスペース（フォルダ）を削除する。
+Orca もワークスペースを削除するときに local のブランチを消そうとするが、git が merge 済みとみなさない commit を持つブランチは消さない（<https://orca.dev/docs/model/worktrees>）。
+そのため、merge していない commit を持つブランチは、local も remote も残る。
+
+### 削除を止めるとき
+
+次のときは、何も消さずにスクリプトが失敗し、Orca はワークスペースを削除しない。失敗の理由はスクリプトの出力にある。理由を取り除いてから、もう一度削除する。
+
+- `.worktreeinclude` に挙げたファイルが、ワークスペースで primary checkout のものと違うか、ワークスペースにだけある。
+  これらのファイルは git が無視するので、git はワークスペースを消すときに変更を確かめないからである。残すなら primary checkout へコピーし、要らなければ消してから削除する。
+  ワークスペースに無いファイルは、消しても何も失わないので、削除を止めない。確かめた後にエージェントが変えることがあるので、最初とブランチを消す直前の 2 回比べる。
+- PR の一覧を `gh` で取得できない。
+- PR の head を fetch できず、PR に入ったかを判定できない。
+- PR は merge 済みだが、commit していない変更が残っている。
+- remote のブランチを消せない。
+- 確かめた後に、local のブランチへ commit された。
