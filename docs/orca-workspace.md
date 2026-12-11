@@ -7,7 +7,7 @@ Orca が読む設定は、リポジトリの直下の `orca.yaml` と `.worktree
 
 | ファイル | 設定 | 役割 |
 | --- | --- | --- |
-| `orca.yaml` | `scripts.setup` | ワークスペースを作った後に `scripts/orca-setup.sh` を実行する |
+| `orca.yaml` | `scripts.setup` | ワークスペースを作った後に、primary checkout の `scripts/orca-setup.sh` を実行する |
 | `orca.yaml` | `scripts.archive` | ワークスペースを削除する前に、primary checkout の `scripts/orca-archive.sh` を実行する |
 | `orca.yaml` | `setupAgentStartupPolicy` | `wait-for-setup` にして、依存のインストールが終わってからエージェントを起動する |
 | `orca.yaml` | `issueCommand` | Issue から作る画面で、エージェントに渡す最初の指示を「`<Issue の URL>` に着手して下さい。Orca が作った今のブランチで作業し、別のブランチを作らないで下さい。」にする |
@@ -49,13 +49,19 @@ Issue と PR は、PR の本文の `Closes #<番号>` で結び付ける。
 1. Orca の画面で、Issue からワークスペースを作る画面を開き、対象の Issue を選ぶ。
 2. エージェント（Claude Code など）を選び、作成する。
 
-Orca が作ったワークスペースで、`scripts/orca-setup.sh` が次のことを行う。
+Orca が作ったワークスペースで、primary checkout の `scripts/orca-setup.sh` が次のことを行う。
 
-1. `mise trust`・`mise install`・`pnpm install --frozen-lockfile` を実行する（`pnpm install` が lefthook の git フックも有効にする）。
-2. ワークスペースに紐付いた GitHub の Issue を `orca reference list` で調べ、`orca tab create` で内蔵ブラウザのタブに開く（`scripts/orca-open-issue.ts`）。
+1. ワークスペースの commit が `origin/main` に入っているかを確かめ、入っていなければ何もせずに失敗する。
+   `mise install`・`pnpm install` は、ワークスペースの `mise.toml`・`package.json` に書かれたコードを動かす。公開リポジトリなので、fork の PR などのブランチは誰でも作れるため、main に取り込まれた commit でだけ動かす。
+   main より進んだブランチ（PR など）でワークスペースを作ったときは、中身を確かめてから、ターミナルで `mise trust`・`mise install`・`pnpm install` を実行する。
+   スクリプトをブランチで書き換えてこの確認を外せないよう、`orca.yaml` は primary checkout のスクリプトを指す。
+   Orca が setup のときに、primary checkout とワークスペースのどちらの `orca.yaml` を読むかは、Orca のドキュメントに書かれていない。
+   ワークスペースのものを読むなら、ブランチで `orca.yaml` を書き換えてこの確認を外せるので、信頼できない PR のワークスペースは Orca で作らない。
+2. `mise trust`・`mise install`・`pnpm install --frozen-lockfile` を実行する（`pnpm install` が lefthook の git フックも有効にする）。
+3. ワークスペースに紐付いた GitHub の Issue を `orca reference list` で調べ、`orca tab create` で内蔵ブラウザのタブに開く（`scripts/orca-open-issue.ts`）。
 
-1 が失敗すると、セットアップは失敗し、エージェントは起動しない。
-2 は画面の補助なので、紐付きを取得できないときやタブを開けないときも、警告を出してセットアップを終える。
+1 か 2 が失敗すると、セットアップは失敗し、エージェントは起動しない。
+3 は画面の補助なので、紐付きを取得できないときやタブを開けないときも、警告を出してセットアップを終える。
 
 セットアップが終わると、エージェントのタブとターミナルのタブが開き、エージェントは `issueCommand` の指示で Issue の作業を始める。
 

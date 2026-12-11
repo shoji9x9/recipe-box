@@ -1,11 +1,11 @@
 # Orca がこのリポジトリのワークスペースを作るときと削除するときに読む設定。
 # 使い方は docs/orca-workspace.md にある。
 scripts:
-  setup: |
-    bash scripts/orca-setup.sh
-  # archive は、ワークスペースを作業ディレクトリにして実行される。
-  # ブランチで変えたスクリプトではなく primary checkout のスクリプトで削除を判定するため、primary checkout のパスで指す。
+  # setup と archive は、ワークスペースを作業ディレクトリにして実行される。
+  # ブランチで変えたスクリプト（fork の PR など）を動かさないため、primary checkout のパスで指す。
   # primary checkout は Orca に登録したフォルダ（ORCA_ROOT_PATH）で、無ければ git の main worktree を使う。
+  setup: |
+    bash "${ORCA_ROOT_PATH:-$(git worktree list --porcelain | sed -n '1s/^worktree //p')}/scripts/orca-setup.sh"
   archive: |
     bash "${ORCA_ROOT_PATH:-$(git worktree list --porcelain | sed -n '1s/^worktree //p')}/scripts/orca-archive.sh"
 setupAgentStartupPolicy: wait-for-setup

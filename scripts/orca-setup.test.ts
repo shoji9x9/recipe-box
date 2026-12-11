@@ -16,12 +16,20 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
+function git(cwd: string, ...args: string[]) {
+  const res = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
+    cwd,
+    encoding: "utf8",
+  });
+  if (res.status !== 0) throw new Error(`git ${args.join(" ")}: ${res.stderr}`);
+}
+
 function fakeCli(bin: string, name: string, body: string) {
   writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >>"$FAKE_LOG"\n${body}\n`);
   chmodSync(join(bin, name), 0o755);
 }
 
-/** ワークスペースの代わりのフォルダ。scripts/orca-open-issue.ts をこのリポジトリのものに向ける。 */
+/** ワークスペースの代わりのリポジトリ。HEAD は origin/main に入っている。scripts/orca-open-issue.ts はこのリポジトリのものを写す。 */
 function makeWorkspace() {
   const root = mkdtempSync(join(tmpdir(), "orca-setup-"));
   roots.push(root);
@@ -30,6 +38,10 @@ function makeWorkspace() {
   mkdirSync(join(ws, "scripts"), { recursive: true });
   mkdirSync(bin);
   writeFileSync(join(ws, "scripts", "orca-open-issue.ts"), readFileSync(join(scripts, "orca-open-issue.ts")));
+  git(ws, "init", "--quiet", "--initial-branch=shoji9x9/issue-12");
+  git(ws, "add", ".");
+  git(ws, "commit", "--quiet", "-m", "init");
+  git(ws, "update-ref", "refs/remotes/origin/main", "HEAD");
   fakeCli(
     bin,
     "mise",
@@ -129,6 +141,15 @@ test("タブを開けなくても、警告を出して 0 で終わる", () => {
   const res = run(fx, { FAKE_TAB_RC: "1" });
   assert.equal(res.status, 0, res.out);
   assert.match(res.stderr, /警告/);
+});
+
+test("ワークスペースの commit が origin/main に入っていなければ（fork の PR など）、何も動かさずに 0 以外で終わる", () => {
+  const fx = makeWorkspace();
+  git(fx.ws, "commit", "--quiet", "--allow-empty", "-m", "untrusted");
+  const res = run(fx);
+  assert.notEqual(res.status, 0, res.out);
+  assert.match(res.stderr, /origin\/main に入っていない/);
+  assert.equal(res.calls, "");
 });
 
 test.each([
