@@ -66,6 +66,11 @@ function refs(items: { provider: string; type: string; url: string }[]) {
   return JSON.stringify({ ok: true, result: { references: items } });
 }
 
+/** 呼び出しのログに、ISSUE_URL をタブで開いた行がそのままあるか。 */
+function tabCreated(calls: string, fx: Workspace): boolean {
+  return calls.split("\n").some((line) => line === `orca tab create --url ${ISSUE_URL} --worktree path:${fx.ws} --json`);
+}
+
 function run(fx: Workspace, env: NodeJS.ProcessEnv = {}) {
   const res = spawnSync("bash", [join(scripts, "orca-setup.sh")], {
     cwd: dirname(fx.ws),
@@ -91,7 +96,7 @@ test("依存を入れ、紐付いた Issue をタブで開く", () => {
   assert.match(res.calls, /^mise trust$/m);
   assert.match(res.calls, /^mise install$/m);
   assert.match(res.calls, /^pnpm install --frozen-lockfile$/m);
-  assert.ok(res.calls.includes(`orca tab create --url ${ISSUE_URL} --worktree path:${fx.ws} --json`), res.calls);
+  assert.ok(tabCreated(res.calls, fx), res.calls);
 });
 
 test("GitHub の Issue が無く PR だけが紐付いていれば、タブを開かない", () => {
@@ -122,7 +127,7 @@ test("Issue が複数紐付いていれば、最初の Issue だけを開く", (
   });
   assert.equal(res.status, 0, res.out);
   assert.equal(res.calls.match(/tab create/g)?.length, 1);
-  assert.ok(res.calls.includes(ISSUE_URL));
+  assert.ok(tabCreated(res.calls, fx), res.calls);
 });
 
 test.each([
