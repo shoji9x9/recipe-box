@@ -82,7 +82,7 @@ primary checkout は main を checkout し、`git pull` で最新にしておく
 - 今の commit が、merge 済みの PR の head（GitHub が `refs/pull/<番号>/head` に残す commit）と同じか、その祖先である。
 - ほかの worktree が、同じブランチを checkout していない。rebase か bisect の途中で使っていることもない。
   git はほかの worktree が使っているブランチも消せてしまい、その worktree は commit の無いブランチに残るため。
-  git と同じく、各 worktree の git dir の `HEAD`・`rebase-merge/head-name`・`rebase-apply/head-name`・`BISECT_START` で確かめる（`git worktree list` では、rebase と bisect の途中は detached と出るため）。フォルダが消えた worktree も、git dir が残っていれば数える。
+  各 worktree の git dir の `HEAD`・`rebase-merge/head-name`・`rebase-apply/head-name`・`BISECT_START` で確かめる（git が使用中とみなすときに見るファイルのうち、主なもの。`git worktree list` では、rebase と bisect の途中は detached と出るため）。フォルダが消えた worktree も、git dir が残っていれば数える（`git worktree prune` で外してから、ブランチを手で消す）。
 
 PR は squash で取り込むので、ブランチの commit は main の祖先にならない。
 そのため、main ではなく PR の head と比べる。PR の head までの変更は、squash した commit で main に入っている。

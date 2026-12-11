@@ -95,8 +95,8 @@ function readGitFile(gitDir: string, name: string): string {
 /**
  * ほかの worktree も同じブランチを使っていれば、ブランチを消さずに 0 で終わる。
  * git update-ref -d は、ほかの worktree が使っているブランチも消すので、その worktree が commit の無いブランチに残る（Issue #101）。
- * git と同じく、各 worktree の git dir（main worktree は共通の git dir、ほかは <共通の git dir>/worktrees/<id>）の
- * HEAD・rebase-merge/head-name・rebase-apply/head-name・BISECT_START を見る。
+ * 各 worktree の git dir（main worktree は共通の git dir、ほかは <共通の git dir>/worktrees/<id>）の
+ * HEAD・rebase-merge/head-name・rebase-apply/head-name・BISECT_START を見る（git が使用中とみなすときに見るファイルのうち、主なもの）。
  * rebase と bisect の途中の worktree は git worktree list で detached と出るので、そちらでは数えられない。
  * フォルダが消えた worktree も、git dir が残っていれば git は使用中とみなすので、同じく数える。
  * kept は、止めたときに残るブランチの説明（remote を消した後は local だけが残る）。
@@ -114,7 +114,9 @@ function checkOtherWorktrees(branch: string, kept: string) {
       readGitFile(dir, "BISECT_START") === branch,
   );
   // 今の worktree も数に入るので、2 つ以上ならほかの worktree が使っている。
-  if (users.length > 1) done(`${branch} はほかの worktree も使っているので、${kept}`);
+  if (users.length > 1) {
+    done(`${branch} はほかの worktree も使っているので、${kept}（フォルダを消した worktree なら、git worktree prune で外してから、ブランチを手で消す）`);
+  }
 }
 
 function main() {

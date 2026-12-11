@@ -160,6 +160,40 @@ test("ほかの worktree が同じブランチを bisect の途中なら、ブ�
   assertKept(fx);
 });
 
+test("ほかの worktree が同じブランチを rebase --apply の途中なら、ブランチを残して 0 で終わる", () => {
+  const fx = makeRepo();
+  const head = squashIntoOriginMain(fx);
+  const other = addOtherWorktree(fx);
+  // BRANCH の b.txt とぶつかる commit の上へ rebase --apply すると、衝突で止まり、rebase-apply/head-name が残る。
+  git(other, "checkout", "--quiet", "--detach", "main");
+  writeFileSync(join(other, "b.txt"), "conflict\n");
+  git(other, "add", "b.txt");
+  git(other, "commit", "--quiet", "-m", "conflict");
+  const onto = git(other, "rev-parse", "HEAD");
+  git(other, "checkout", "--quiet", "--ignore-other-worktrees", BRANCH);
+  const rebase = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "rebase", "--apply", onto], {
+    cwd: other,
+    encoding: "utf8",
+  });
+  assert.notEqual(rebase.status, 0, "rebase が衝突で止まる");
+  assert.ok(existsSync(join(git(other, "rev-parse", "--absolute-git-dir"), "rebase-apply", "head-name")));
+  const res = run(fx, [pr("MERGED", head)]);
+  assert.equal(res.status, 0, res.out);
+  assert.match(res.out, /ほかの worktree も使っている/);
+  assertKept(fx);
+});
+
+test("消すワークスペースが linked worktree で、main worktree も同じブランチを checkout していれば、ブランチを残す", () => {
+  const fx = makeRepo();
+  const head = squashIntoOriginMain(fx);
+  const other = addOtherWorktree(fx);
+  const res = run(fx, [pr("MERGED", head)], { ORCA_WORKTREE_PATH: other });
+  assert.equal(res.status, 0, res.out);
+  assert.match(res.out, /ほかの worktree も使っている/);
+  assertKept(fx);
+  assert.equal(git(other, "branch", "--show-current"), BRANCH, "detached HEAD にしない");
+});
+
 test("同じブランチを checkout した worktree のフォルダが消えていても、git dir が残っていればブランチを残す", () => {
   const fx = makeRepo();
   const head = squashIntoOriginMain(fx);
