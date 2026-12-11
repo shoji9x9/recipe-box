@@ -5,7 +5,7 @@
 // そこで、今の commit が merge 済みの PR の head（GitHub が refs/pull/<番号>/head に残す）の祖先か同じであれば、
 // ブランチの変更はすべてその PR に入っていて、main に取り込まれたと判定する。
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const worktree = process.env.ORCA_WORKTREE_PATH || process.cwd();
@@ -86,7 +86,7 @@ function checkUnchanged(branch: string, head: string) {
   if (git("rev-parse", `refs/heads/${branch}`) !== head) fail(`確かめた後に ${branch} へ commit されたので、ブランチを消さない`);
 }
 
-/** worktree の git dir のファイルを読む。無ければ空にする。 */
+/** git dir のファイルを読む。無ければ空にする。 */
 function readGitFile(gitDir: string, name: string): string {
   const path = join(gitDir, name);
   return existsSync(path) ? readFileSync(path, "utf8").trim() : "";
@@ -94,35 +94,27 @@ function readGitFile(gitDir: string, name: string): string {
 
 /**
  * ほかの worktree も同じブランチを使っていれば、ブランチを消さずに 0 で終わる。
- * git update-ref -d は、ほかの worktree が checkout しているブランチも消すので、その worktree が commit の無いブランチに残る（Issue #101）。
- * rebase か bisect の途中の worktree は、git worktree list で detached と出るが、git はそのブランチを使用中とみなすので、
- * git dir の rebase-merge/head-name・rebase-apply/head-name・BISECT_START も見る。
+ * git update-ref -d は、ほかの worktree が使っているブランチも消すので、その worktree が commit の無いブランチに残る（Issue #101）。
+ * git と同じく、各 worktree の git dir（main worktree は共通の git dir、ほかは <共通の git dir>/worktrees/<id>）の
+ * HEAD・rebase-merge/head-name・rebase-apply/head-name・BISECT_START を見る。
+ * rebase と bisect の途中の worktree は git worktree list で detached と出るので、そちらでは数えられない。
+ * フォルダが消えた worktree も、git dir が残っていれば git は使用中とみなすので、同じく数える。
  * kept は、止めたときに残るブランチの説明（remote を消した後は local だけが残る）。
  */
 function checkOtherWorktrees(branch: string, kept: string) {
   const ref = `refs/heads/${branch}`;
-  let count = 0;
-  for (const block of git("worktree", "list", "--porcelain").split(/\n\s*\n/)) {
-    const lines = block.split("\n");
-    if (lines.includes(`branch ${ref}`)) {
-      count++;
-      continue;
-    }
-    const path = lines.find((l) => l.startsWith("worktree "))?.slice("worktree ".length);
-    // フォルダが消えた worktree（prunable）は、rebase などの途中かを確かめられないが、作業もできない。
-    if (path === undefined || !existsSync(path)) continue;
-    const res = spawnSync("git", ["rev-parse", "--absolute-git-dir"], { cwd: path, encoding: "utf8" });
-    if (res.status !== 0) fail(`worktree ${path} の git dir を取得できないので、${branch} を使っているかを判定できない`);
-    const gitDir = res.stdout.trim();
-    if (
-      readGitFile(gitDir, "rebase-merge/head-name") === ref ||
-      readGitFile(gitDir, "rebase-apply/head-name") === ref ||
-      readGitFile(gitDir, "BISECT_START") === branch
-    ) {
-      count++;
-    }
-  }
-  if (count > 1) done(`${branch} はほかの worktree も使っているので、${kept}`);
+  const common = git("rev-parse", "--path-format=absolute", "--git-common-dir");
+  const linked = join(common, "worktrees");
+  const gitDirs = [common, ...(existsSync(linked) ? readdirSync(linked).map((id) => join(linked, id)) : [])];
+  const users = gitDirs.filter(
+    (dir) =>
+      readGitFile(dir, "HEAD") === `ref: ${ref}` ||
+      readGitFile(dir, "rebase-merge/head-name") === ref ||
+      readGitFile(dir, "rebase-apply/head-name") === ref ||
+      readGitFile(dir, "BISECT_START") === branch,
+  );
+  // 今の worktree も数に入るので、2 つ以上ならほかの worktree が使っている。
+  if (users.length > 1) done(`${branch} はほかの worktree も使っているので、${kept}`);
 }
 
 function main() {
