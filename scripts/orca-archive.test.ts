@@ -124,10 +124,37 @@ test("ほかの worktree も同じブランチを checkout していれば、loc
   git(fx.repo, "worktree", "add", "--quiet", "--force", other, BRANCH);
   const res = run(fx, [pr("MERGED", head)]);
   assert.equal(res.status, 0, res.out);
-  assert.match(res.out, /ほかの worktree も checkout している/);
+  assert.match(res.out, /ほかの worktree も使っている/);
   assertKept(fx);
   assert.equal(git(fx.repo, "branch", "--show-current"), BRANCH, "detached HEAD にしない");
   assert.equal(git(other, "rev-parse", "HEAD"), head);
+});
+
+test("ほかの worktree が同じブランチを rebase の途中なら（detached と出ても）、ブランチを残して 0 で終わる", () => {
+  const fx = makeRepo();
+  const head = squashIntoOriginMain(fx);
+  const other = join(fx.root, "other");
+  git(fx.repo, "worktree", "add", "--quiet", "--force", other, BRANCH);
+  // exec が失敗すると、rebase は最初の pick の後で止まり、worktree は detached になる。
+  const rebase = spawnSync("git", ["rebase", "--exec", "false", "HEAD~1"], { cwd: other, encoding: "utf8" });
+  assert.notEqual(rebase.status, 0, "rebase が途中で止まる");
+  assert.equal(git(other, "branch", "--show-current"), "", "rebase の途中は detached になる");
+  const res = run(fx, [pr("MERGED", head)]);
+  assert.equal(res.status, 0, res.out);
+  assert.match(res.out, /ほかの worktree も使っている/);
+  assertKept(fx);
+});
+
+test("ほかの worktree が同じブランチを bisect の途中なら、ブランチを残して 0 で終わる", () => {
+  const fx = makeRepo();
+  const head = squashIntoOriginMain(fx);
+  const other = join(fx.root, "other");
+  git(fx.repo, "worktree", "add", "--quiet", "--force", other, BRANCH);
+  git(other, "bisect", "start", "HEAD", "HEAD~2");
+  const res = run(fx, [pr("MERGED", head)]);
+  assert.equal(res.status, 0, res.out);
+  assert.match(res.out, /ほかの worktree も使っている/);
+  assertKept(fx);
 });
 
 test("同じブランチを checkout していない worktree があっても、ブランチを消す", () => {

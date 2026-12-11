@@ -86,16 +86,43 @@ function checkUnchanged(branch: string, head: string) {
   if (git("rev-parse", `refs/heads/${branch}`) !== head) fail(`確かめた後に ${branch} へ commit されたので、ブランチを消さない`);
 }
 
+/** worktree の git dir のファイルを読む。無ければ空にする。 */
+function readGitFile(gitDir: string, name: string): string {
+  const path = join(gitDir, name);
+  return existsSync(path) ? readFileSync(path, "utf8").trim() : "";
+}
+
 /**
- * ほかの worktree も同じブランチを checkout していれば、ブランチを消さずに 0 で終わる。
+ * ほかの worktree も同じブランチを使っていれば、ブランチを消さずに 0 で終わる。
  * git update-ref -d は、ほかの worktree が checkout しているブランチも消すので、その worktree が commit の無いブランチに残る（Issue #101）。
+ * rebase か bisect の途中の worktree は、git worktree list で detached と出るが、git はそのブランチを使用中とみなすので、
+ * git dir の rebase-merge/head-name・rebase-apply/head-name・BISECT_START も見る。
+ * kept は、止めたときに残るブランチの説明（remote を消した後は local だけが残る）。
  */
-function checkOtherWorktrees(branch: string) {
-  const line = `branch refs/heads/${branch}`;
-  const count = git("worktree", "list", "--porcelain")
-    .split("\n")
-    .filter((l) => l === line).length;
-  if (count > 1) done(`${branch} はほかの worktree も checkout しているので、local と remote のブランチを残す`);
+function checkOtherWorktrees(branch: string, kept: string) {
+  const ref = `refs/heads/${branch}`;
+  let count = 0;
+  for (const block of git("worktree", "list", "--porcelain").split(/\n\s*\n/)) {
+    const lines = block.split("\n");
+    if (lines.includes(`branch ${ref}`)) {
+      count++;
+      continue;
+    }
+    const path = lines.find((l) => l.startsWith("worktree "))?.slice("worktree ".length);
+    // フォルダが消えた worktree（prunable）は、rebase などの途中かを確かめられないが、作業もできない。
+    if (path === undefined || !existsSync(path)) continue;
+    const res = spawnSync("git", ["rev-parse", "--absolute-git-dir"], { cwd: path, encoding: "utf8" });
+    if (res.status !== 0) fail(`worktree ${path} の git dir を取得できないので、${branch} を使っているかを判定できない`);
+    const gitDir = res.stdout.trim();
+    if (
+      readGitFile(gitDir, "rebase-merge/head-name") === ref ||
+      readGitFile(gitDir, "rebase-apply/head-name") === ref ||
+      readGitFile(gitDir, "BISECT_START") === branch
+    ) {
+      count++;
+    }
+  }
+  if (count > 1) done(`${branch} はほかの worktree も使っているので、${kept}`);
 }
 
 function main() {
@@ -149,7 +176,7 @@ function main() {
   // merge の後に commit を足していれば、その commit は PR に入っていないので消さない。
   if (included === undefined) done(`${branch} に merge 済みの PR へ入っていない commit があるので、ブランチを残す`);
 
-  checkOtherWorktrees(branch);
+  checkOtherWorktrees(branch, "local と remote のブランチを残す");
 
   // remote のブランチを local より先に消す。local を消した後に remote の削除が失敗すると、再実行で判定できない。
   const remote = run("git", ["ls-remote", "--exit-code", "--heads", "origin", `refs/heads/${branch}`]);
@@ -170,7 +197,7 @@ function main() {
   // checkout しているブランチは消せないので、確かめた commit で detached HEAD にしてから消す。
   // 確かめた後に commit されていれば、ブランチが確かめた commit を指さないので、update-ref が削除を拒否する。
   checkUnchanged(branch, head);
-  checkOtherWorktrees(branch);
+  checkOtherWorktrees(branch, "local のブランチを残す（remote のブランチは上の出力のとおり）");
   git("checkout", "--quiet", "--detach", head);
   const del = run("git", ["update-ref", "-d", `refs/heads/${branch}`, head]);
   if (del.status !== 0) {
