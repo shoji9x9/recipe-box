@@ -11,7 +11,6 @@ Orca が読む設定は、リポジトリの直下の `orca.yaml` と `.worktree
 | `orca.yaml` | `scripts.archive` | ワークスペースを削除する前に、primary checkout の `scripts/orca-archive.sh` を実行する |
 | `orca.yaml` | `setupAgentStartupPolicy` | `wait-for-setup` にして、依存のインストールが終わってからエージェントを起動する |
 | `orca.yaml` | `issueCommand` | Issue から作る画面で、エージェントに渡す最初の指示を「`<Issue の URL>` に着手して下さい。Orca が作った今のブランチで作業し、別のブランチを作らないで下さい。」にする |
-| `orca.yaml` | `defaultTabs` | エージェントのタブ（Agent）とターミナルのタブ（Terminal）を開く |
 | `.worktreeinclude` | — | git が無視するローカルの設定のうち、新しいワークスペースにコピーするもの（下の「コピーするファイル」） |
 
 設定の項目と書き方は、Orca のドキュメント（<https://orca.dev/docs/model/orca-yaml>）にある。
@@ -63,7 +62,8 @@ Orca が作ったワークスペースで、primary checkout の `scripts/orca-s
 1 か 2 が失敗すると、セットアップは失敗し、エージェントは起動しない。
 3 は画面の補助なので、紐付きを取得できないときやタブを開けないときも、警告を出してセットアップを終える。
 
-セットアップが終わると、エージェントのタブとターミナルのタブが開き、エージェントは `issueCommand` の指示で Issue の作業を始める。
+セットアップが終わると、エージェントは `issueCommand` の指示で Issue の作業を始める。
+ターミナルはセットアップのもの（Setup）で足りるので、`orca.yaml` に `defaultTabs` を書かず、ターミナルのタブを足さない。ほかのターミナルが要るときは、画面から開く。
 
 ## 削除する
 
@@ -80,6 +80,9 @@ primary checkout は main を checkout し、`git pull` で最新にしておく
 - このリポジトリの同じ名前のブランチの PR が merge 済みである。fork の PR は数えない。
 - このリポジトリの同じ名前のブランチの open の PR が無い。
 - 今の commit が、merge 済みの PR の head（GitHub が `refs/pull/<番号>/head` に残す commit）と同じか、その祖先である。
+- ほかの worktree が、同じブランチを checkout していない。rebase か bisect の途中で使っていることもない。
+  git はほかの worktree が使っているブランチも消せてしまい、その worktree は commit の無いブランチに残るため。
+  各 worktree の git dir の `HEAD`・`rebase-merge/head-name`・`rebase-apply/head-name`・`BISECT_START` で確かめる（git が使用中とみなすときに見るファイルのうち、主なもの。`git worktree list` では、rebase と bisect の途中は detached と出るため）。フォルダが消えた worktree も、git dir が残っていれば数える（`git worktree prune` で外してから、ブランチを手で消す）。
 
 PR は squash で取り込むので、ブランチの commit は main の祖先にならない。
 そのため、main ではなく PR の head と比べる。PR の head までの変更は、squash した commit で main に入っている。

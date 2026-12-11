@@ -5,7 +5,7 @@
 // そこで、今の commit が merge 済みの PR の head（GitHub が refs/pull/<番号>/head に残す）の祖先か同じであれば、
 // ブランチの変更はすべてその PR に入っていて、main に取り込まれたと判定する。
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const worktree = process.env.ORCA_WORKTREE_PATH || process.cwd();
@@ -86,6 +86,39 @@ function checkUnchanged(branch: string, head: string) {
   if (git("rev-parse", `refs/heads/${branch}`) !== head) fail(`確かめた後に ${branch} へ commit されたので、ブランチを消さない`);
 }
 
+/** git dir のファイルを読む。無ければ空にする。 */
+function readGitFile(gitDir: string, name: string): string {
+  const path = join(gitDir, name);
+  return existsSync(path) ? readFileSync(path, "utf8").trim() : "";
+}
+
+/**
+ * ほかの worktree も同じブランチを使っていれば、ブランチを消さずに 0 で終わる。
+ * git update-ref -d は、ほかの worktree が使っているブランチも消すので、その worktree が commit の無いブランチに残る（Issue #101）。
+ * 各 worktree の git dir（main worktree は共通の git dir、ほかは <共通の git dir>/worktrees/<id>）の
+ * HEAD・rebase-merge/head-name・rebase-apply/head-name・BISECT_START を見る（git が使用中とみなすときに見るファイルのうち、主なもの）。
+ * rebase と bisect の途中の worktree は git worktree list で detached と出るので、そちらでは数えられない。
+ * フォルダが消えた worktree も、git dir が残っていれば git は使用中とみなすので、同じく数える。
+ * kept は、止めたときに残るブランチの説明（remote を消した後は local だけが残る）。
+ */
+function checkOtherWorktrees(branch: string, kept: string) {
+  const ref = `refs/heads/${branch}`;
+  const common = git("rev-parse", "--path-format=absolute", "--git-common-dir");
+  const linked = join(common, "worktrees");
+  const gitDirs = [common, ...(existsSync(linked) ? readdirSync(linked).map((id) => join(linked, id)) : [])];
+  const users = gitDirs.filter(
+    (dir) =>
+      readGitFile(dir, "HEAD") === `ref: ${ref}` ||
+      readGitFile(dir, "rebase-merge/head-name") === ref ||
+      readGitFile(dir, "rebase-apply/head-name") === ref ||
+      readGitFile(dir, "BISECT_START") === branch,
+  );
+  // 今の worktree も数に入るので、2 つ以上ならほかの worktree が使っている。
+  if (users.length > 1) {
+    done(`${branch} はほかの worktree も使っているので、${kept}（フォルダを消した worktree なら、git worktree prune で外してから、ブランチを手で消す）`);
+  }
+}
+
 function main() {
   primary = process.env.ORCA_ROOT_PATH || git("worktree", "list", "--porcelain").match(/^worktree (.*)$/m)?.[1] || "";
   // 確かめた後にエージェントが変えることがあるので、最初とブランチを消す直前の 2 回確かめる。
@@ -137,6 +170,8 @@ function main() {
   // merge の後に commit を足していれば、その commit は PR に入っていないので消さない。
   if (included === undefined) done(`${branch} に merge 済みの PR へ入っていない commit があるので、ブランチを残す`);
 
+  checkOtherWorktrees(branch, "local と remote のブランチを残す");
+
   // remote のブランチを local より先に消す。local を消した後に remote の削除が失敗すると、再実行で判定できない。
   const remote = run("git", ["ls-remote", "--exit-code", "--heads", "origin", `refs/heads/${branch}`]);
   checkUnchanged(branch, head);
@@ -156,6 +191,7 @@ function main() {
   // checkout しているブランチは消せないので、確かめた commit で detached HEAD にしてから消す。
   // 確かめた後に commit されていれば、ブランチが確かめた commit を指さないので、update-ref が削除を拒否する。
   checkUnchanged(branch, head);
+  checkOtherWorktrees(branch, "local のブランチを残す（remote のブランチは上の出力のとおり）");
   git("checkout", "--quiet", "--detach", head);
   const del = run("git", ["update-ref", "-d", `refs/heads/${branch}`, head]);
   if (del.status !== 0) {
