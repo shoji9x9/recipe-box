@@ -53,7 +53,8 @@ function makeWorkspace() {
   writeFileSync(join(bin, "node"), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`);
   chmodSync(join(bin, "node"), 0o755);
   // reference list は FAKE_REFS を出し、tab create は FAKE_TAB_RC で終わる。
-  // agent launch は FAKE_LAUNCH_SLEEP 秒待って FAKE_LAUNCH_RC で終わる。FAKE_LAUNCH_BG があれば、標準出力を握る子を残して終わる。
+  // agent launch は FAKE_LAUNCH_SLEEP 秒待って FAKE_LAUNCH_RC で終わる。FAKE_LAUNCH_BG があれば、その秒数だけ標準出力と標準エラーを握る子を残して終わる。
+  // launch が失敗するときは、標準出力に FAKE_LAUNCH_OUT を出す。
   fakeCli(
     bin,
     "orca",
@@ -62,8 +63,8 @@ function makeWorkspace() {
       '  "reference list") printf \'%s\' "$FAKE_REFS"; exit "${FAKE_REFS_RC:-0}" ;;',
       '  "tab create") exit "${FAKE_TAB_RC:-0}" ;;',
       '  "agent launch")',
-      '    if [ -n "$FAKE_LAUNCH_BG" ]; then sleep "$FAKE_LAUNCH_BG" 2>/dev/null & fi',
-      '    sleep "${FAKE_LAUNCH_SLEEP:-0}"; exit "${FAKE_LAUNCH_RC:-0}" ;;',
+      '    if [ -n "$FAKE_LAUNCH_BG" ]; then sleep "$FAKE_LAUNCH_BG" & fi',
+      '    printf \'%s\' "$FAKE_LAUNCH_OUT"; sleep "${FAKE_LAUNCH_SLEEP:-0}"; exit "${FAKE_LAUNCH_RC:-0}" ;;',
       "esac",
     ].join("\n"),
   );
@@ -171,6 +172,8 @@ test.each([
   ["ワークスペースのリポジトリが分からない", worktree("claude", null)],
   ["ワークスペースのリポジトリが GitHub の形でない", worktree("claude", "github:o/r/x")],
   ["ワークスペースのリポジトリの名前が . と .. だけ", worktree("claude", "github:../..")],
+  ["ワークスペースのリポジトリの repo が .. だけ", worktree("claude", "github:o/..")],
+  ["ワークスペースのリポジトリの名前が長すぎる", worktree("claude", `github:${"a".repeat(5000)}/${"a".repeat(5000)}x/`)],
   ["ワークスペースの情報が無い", null],
 ])("Issue の番号だけが返され、%s なら、警告を出し、タブを開かずエージェントも起動せずに 0 で終わる", (_name, wt) => {
   const fx = makeWorkspace();
@@ -203,10 +206,10 @@ test("ワークスペースの情報が無ければ、URL がある Issue のタ
 
 test("エージェントを起動できなければ、警告に手で送る指示を出して 0 で終わる", () => {
   const fx = makeWorkspace();
-  const res = run(fx, { FAKE_LAUNCH_RC: "1" });
+  const res = run(fx, { FAKE_LAUNCH_RC: "1", FAKE_LAUNCH_OUT: '{"ok":false,"error":"no agent"}' });
   assert.equal(res.status, 0, res.out);
   assert.ok(launched(res.calls, fx, "claude"), res.calls);
-  assert.match(res.stderr, /起動できなかった/);
+  assert.match(res.stderr, /起動できなかった（終了コード 1: \{"ok":false,"error":"no agent"\}）/);
   assert.ok(res.stderr.includes(PROMPT), res.stderr);
 });
 
@@ -220,10 +223,11 @@ test("起動の上限の時間の指定が正の整数でなくても、既定�
 test("起動した子が標準出力を握り続けても、launch が終われば待たずに 0 で終わる", () => {
   const fx = makeWorkspace();
   const started = Date.now();
-  const res = run(fx, { FAKE_LAUNCH_BG: "5" });
+  // 子は 30 秒握る。待てば 30 秒かかるので、それより十分に短ければ待っていない。
+  const res = run(fx, { FAKE_LAUNCH_BG: "30" });
   assert.equal(res.status, 0, res.out);
   assert.ok(launched(res.calls, fx, "claude"), res.calls);
-  assert.ok(Date.now() - started < 4000, `${Date.now() - started} ms`);
+  assert.ok(Date.now() - started < 15_000, `${Date.now() - started} ms`);
 });
 
 test("エージェントの起動が上限の時間に終わらなければ、待たずに警告を出して 0 で終わる", () => {
@@ -258,6 +262,16 @@ test("owner に改行などを含む URL は、開かずエージェントにも
   const res = run(fx, {
     FAKE_REFS: refs([{ provider: "github", type: "issue", url: "https://github.com/o\n別の指示/r/issues/12" }]),
   });
+  assert.equal(res.status, 0, res.out);
+  assert.doesNotMatch(res.calls, /tab create|agent launch/);
+});
+
+test.each([
+  ["owner と repo が . と .. だけ", "https://github.com/../../issues/12"],
+  ["owner と repo が長すぎる", `https://github.com/${"a".repeat(5000)}/${"a".repeat(5000)}/x`],
+])("Issue の URL の %s なら、番号があっても開かずエージェントにも渡さない", (_name, url) => {
+  const fx = makeWorkspace();
+  const res = run(fx, { FAKE_REFS: refs([{ provider: "github", type: "issue", url, number: 12 }]) });
   assert.equal(res.status, 0, res.out);
   assert.doesNotMatch(res.calls, /tab create|agent launch/);
 });

@@ -1,13 +1,17 @@
 // ワークスペースに紐付いた GitHub の Issue を Orca の内蔵ブラウザのタブで開き、
 // 作成の画面で選んだエージェントを、その Issue に着手する指示を付けて起動する（scripts/orca-setup.sh から呼ぶ）。
 // どちらも作業の補助なので、取得・表示・起動に失敗しても、警告を出して 0 で終わる（docs/orca-workspace.md）。
-import { type StdioOptions, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 /**
- * GitHub の owner と repo の名前。GitHub が名前に許す文字（英数字・`_`・`.`・`-`）だけを受け、改行などを入れさせない。
- * `.` と `..` のような、`.` と `-` だけの名前は、URL のパスの意味を変えるので受けない。
+ * GitHub の owner と repo の名前。GitHub が名前に許す文字（英数字・`_`・`.`・`-`）だけを、100 文字まで受け、改行などを入れさせない。
+ * `.` と `..` のような、`.` と `-` だけの名前は、URL のパスの意味を変えるので、先読みで受けない
+ * （`[\w.-]*\w[\w.-]*` のように書くと、合わない長い名前で照合に時間がかかる）。
  */
-const NAME = String.raw`[\w.-]*\w[\w.-]*`;
+const NAME = String.raw`(?![.-]*(?:/|$))[\w.-]{1,100}`;
 
 /** タブで開き、エージェントに渡す（指示に入れる）のは、GitHub の Issue のページの URL だけにする。 */
 const ISSUE_URL = new RegExp(String.raw`^https://github\.com/${NAME}/${NAME}/issues/[1-9]\d*$`);
@@ -69,11 +73,32 @@ function startPrompt(url: string): string {
   return `${url} に着手して下さい。Orca が作った今のブランチで作業し、別のブランチを作らないで下さい。`;
 }
 
-function run(cmd: string, args: string[], timeout = CALL_TIMEOUT_MS, stdio: StdioOptions = "pipe") {
-  return spawnSync(cmd, args, { encoding: "utf8", timeout, stdio });
+function run(cmd: string, args: string[], timeout = CALL_TIMEOUT_MS) {
+  return spawnSync(cmd, args, { encoding: "utf8", timeout });
 }
 
-function failure(res: ReturnType<typeof run>, timeout = CALL_TIMEOUT_MS): string {
+/**
+ * run と同じく呼ぶが、出力をパイプでなく一時ファイルで受け、その中身を stderr に入れて返す。
+ * 呼んだコマンドが起動した子（エージェントなど）が出力を握り続けると、パイプで受ける spawnSync は、上限で親を止めても戻らないため。
+ */
+function runToFile(cmd: string, args: string[], timeout: number) {
+  const dir = mkdtempSync(join(tmpdir(), "orca-start-issue-"));
+  try {
+    const file = join(dir, "output");
+    const fd = openSync(file, "w");
+    let res;
+    try {
+      res = spawnSync(cmd, args, { encoding: "utf8", timeout, stdio: ["ignore", fd, fd] });
+    } finally {
+      closeSync(fd);
+    }
+    return { ...res, stderr: readFileSync(file, "utf8") };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function failure(res: Pick<ReturnType<typeof run>, "error" | "status" | "signal" | "stderr">, timeout = CALL_TIMEOUT_MS): string {
   if ((res.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT") return `${timeout / 1000} 秒待っても終わらない`;
   return `終了コード ${res.status ?? res.signal ?? res.error?.message}: ${res.stderr ?? ""}`;
 }
@@ -144,13 +169,10 @@ function main() {
 
   // --surface を付けないので、Chat と CLI のどちらで起動するかは、Orca の設定に従う。
   const prompt = startPrompt(url);
-  const launch = run(
+  const launch = runToFile(
     orca,
     ["agent", "launch", "--agent", ws.agent, "--worktree", selector, "--prompt", prompt, "--json"],
     LAUNCH_TIMEOUT_MS,
-    // launch が起動した子が標準出力を握り続けると、パイプで受ける spawnSync は上限で launch を止めても戻らない。
-    // そのため、出力をパイプで受けない（標準エラーはセットアップの出力にそのまま出す）。
-    ["ignore", "ignore", "inherit"],
   );
   if (launch.status !== 0) {
     // 上限に達したときは、Orca が起動を受け付けた後かもしれないので、起動できなかったとは書かない。
