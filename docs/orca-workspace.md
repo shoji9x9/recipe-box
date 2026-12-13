@@ -10,12 +10,12 @@ Orca が読む設定は、リポジトリの直下の `orca.yaml` と `.worktree
 | `orca.yaml` | `scripts.setup` | ワークスペースを作った後に、primary checkout の `scripts/orca-setup.sh` を実行する |
 | `orca.yaml` | `scripts.archive` | ワークスペースを削除する前に、primary checkout の `scripts/orca-archive.sh` を実行する |
 | `orca.yaml` | `setupAgentStartupPolicy` | `wait-for-setup` にして、依存のインストールが終わってからエージェントを起動する |
-| `orca.yaml` | `issueCommand` | Issue から作る画面で、エージェントに渡す最初の指示を「`<Issue の URL>` に着手して下さい。Orca が作った今のブランチで作業し、別のブランチを作らないで下さい。」にする |
 | `.worktreeinclude` | — | git が無視するローカルの設定のうち、新しいワークスペースにコピーするもの（下の「コピーするファイル」） |
 
 設定の項目と書き方は、Orca のドキュメント（<https://orca.dev/docs/model/orca-yaml>）にある。
-`issueCommand` はエージェントごとに分けられないので、どのエージェントでも通じる、ふつうの文にしている。
-primary checkout に `.orca/issue-command` を置くと、`orca.yaml` の `issueCommand` より優先される。
+`orca.yaml` に `issueCommand`（Issue から作るときにエージェントへ渡す最初の指示）は書かない。
+Issue の一覧から作ると、Orca は `issueCommand` を使わず、エージェントのチャットの入力欄に Issue の URL を入れるだけで送らないため（[shoji9x9/quipcam#217](https://github.com/shoji9x9/quipcam/issues/217) で確かめた）。
+着手の指示は、セットアップが、選んだエージェントを起動するときに渡す（下の「作る」）。
 
 ### Orca の設定
 
@@ -57,12 +57,22 @@ Orca が作ったワークスペースで、primary checkout の `scripts/orca-s
    Orca が setup のときに、primary checkout とワークスペースのどちらの `orca.yaml` を読むかは、Orca のドキュメントに書かれていない。
    ワークスペースのものを読むなら、ブランチで `orca.yaml` を書き換えてこの確認を外せるので、信頼できない PR のワークスペースは Orca で作らない。
 2. `mise trust`・`mise install`・`pnpm install --frozen-lockfile` を実行する（`pnpm install` が lefthook の git フックも有効にする）。
-3. ワークスペースに紐付いた GitHub の Issue を `orca reference list` で調べ、`orca tab create` で内蔵ブラウザのタブに開く（`scripts/orca-open-issue.ts`）。
+3. ワークスペースに紐付いた GitHub の Issue を `orca reference list` で調べ、`orca tab create` で内蔵ブラウザのタブに開く（`scripts/orca-start-issue.ts`。4 も同じ）。
+   Orca は Issue の番号だけを返し、URL を返さないことがあるので、そのときは `gh issue view` で URL を取得する。
+4. 作成の画面で選んだエージェント（`orca worktree show` の `createdWithAgent`）を、`orca agent launch --agent <エージェント> --prompt "<指示>"` で起動する。
+   指示は「`<Issue の URL>` に着手して下さい。Orca が作った今のブランチで作業し、別のブランチを作らないで下さい。」で、どのエージェントでも通じる、ふつうの文にしている。
+   `--surface` を付けないので、Chat と CLI のどちらで起動するかは、Orca の設定に従う。
+   `orca agent launch` がセットアップの終わりを待ってセットアップが止まらないように、60 秒の上限を置く。
 
 1 か 2 が失敗すると、セットアップは失敗し、エージェントは起動しない。
-3 は画面の補助なので、紐付きを取得できないときやタブを開けないときも、警告を出してセットアップを終える。
+3 と 4 は作業の補助なので、紐付きを取得できないとき・タブを開けないとき・エージェントを起動できないとき（上限に達したときも）は、警告を出してセットアップを終える。
+起動できなかったときは、警告に出た指示を、エージェントが起動していないことを確かめてから手で送る。
+Issue が紐付いていないときと、作成の画面でエージェントを選ばなかったときは、エージェントを起動しない。
 
-セットアップが終わると、エージェントは `issueCommand` の指示で Issue の作業を始める。
+Issue の一覧から作ると、作成の画面で選んだエージェントのチャットも開くが、その入力欄には Issue の URL が入っているだけで、送られない。
+このチャットは、最初のメッセージを送るまでエージェントのセッションにならず、外から指示を送れない。
+そのため、4 で同じエージェントを別に起動し、そちらが Issue の作業を始める（[shoji9x9/quipcam#224](https://github.com/shoji9x9/quipcam/pull/224) と同じ方法）。
+入力欄に URL が入っただけのチャットは使わないので、送らずに閉じる。送ると、同じ Issue で 2 つのエージェントが動く。
 ターミナルはセットアップのもの（Setup）で足りるので、`orca.yaml` に `defaultTabs` を書かず、ターミナルのタブを足さない。ほかのターミナルが要るときは、画面から開く。
 
 ## 削除する

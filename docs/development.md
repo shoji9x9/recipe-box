@@ -94,7 +94,7 @@ commit のときは、lefthook が整形・静的解析・gitleaks・commitlint 
 | `seed/` | デモのサンプルのレシピ（`recipes.json`）と写真（`photos/`。出典と許諾は `photos/SOURCES.md`） |
 | `scripts/mwg.sh` | Web の作り方の指針（modern-web-guidance）を、固定した版で、利用統計を送らずに、読むだけのサブコマンドで引く（`mise run mwg`）。単体テストは `scripts/mwg.test.ts` |
 | `scripts/check-mwg-version.sh` | modern-web-guidance のスキルとパッケージの版がそろっているかを確かめる（`mise run lint`）。単体テストは `scripts/mwg.test.ts` |
-| `scripts/orca-setup.sh` | Orca がワークスペースを作った後に、依存を入れ、紐付いた Issue を内蔵ブラウザで開く（`orca.yaml`。[orca-workspace.md](orca-workspace.md)）。Issue を開く部分は `scripts/orca-open-issue.ts`。単体テストは `scripts/orca-setup.test.ts` |
+| `scripts/orca-setup.sh` | Orca がワークスペースを作った後に、依存を入れ、紐付いた Issue を内蔵ブラウザで開き、選んだエージェントを Issue に着手する指示付きで起動する（`orca.yaml`。[orca-workspace.md](orca-workspace.md)）。Issue を開く部分と起動する部分は `scripts/orca-start-issue.ts`。単体テストは `scripts/orca-setup.test.ts` |
 | `scripts/orca-archive.sh` | Orca がワークスペースを削除する前に、merge 済みの PR のブランチを消す（`orca.yaml`）。判定は `scripts/orca-archive.ts` にあり、単体テストは `scripts/orca-archive.test.ts` |
 | `scripts/smoke-test.ts` | ローカルの Worker に API を呼んで確かめるスクリプト（`mise run smoke`。CI でも使う） |
 | `scripts/pin-workspace.ts` | ワークスペースに、自動削除と削除から外す印を付ける・外す管理用のスクリプト（`mise run pin`）。出力の読み方は `scripts/pin-lib.ts` にあり、単体テストは `scripts/pin-lib.test.ts` |

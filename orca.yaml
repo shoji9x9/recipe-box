@@ -8,7 +8,8 @@ scripts:
     bash "${ORCA_ROOT_PATH:-$(git worktree list --porcelain | sed -n '1s/^worktree //p')}/scripts/orca-setup.sh"
   archive: |
     bash "${ORCA_ROOT_PATH:-$(git worktree list --porcelain | sed -n '1s/^worktree //p')}/scripts/orca-archive.sh"
+# 作成の画面のエージェントは、セットアップが終わってから起動する（Issue の URL を入力欄に入れるだけで送らない）。
+# Issue への着手は、scripts/orca-start-issue.ts が同じエージェントを指示付きで起動して始める。
+# issueCommand は、Issue の一覧から作るときに使われないので書かない。
 setupAgentStartupPolicy: wait-for-setup
-# Orca が作って checkout したブランチで作業させる（AGENTS.md の「ブランチと PR」）。
-issueCommand: "{{artifact_url}} に着手して下さい。Orca が作った今のブランチで作業し、別のブランチを作らないで下さい。"
 # defaultTabs は書かない。ターミナルはセットアップのもの（Setup）で足りるため（docs/orca-workspace.md の「作る」）。

@@ -17,5 +17,6 @@ mise trust
 mise install
 # Orca が実行する bash は、mise を有効にしたシェルとは限らないので、mise exec で起動する。
 mise exec -- pnpm install --frozen-lockfile
-# 紐付いた Issue を内蔵ブラウザのタブで開く。画面の補助なので、失敗しても警告を出して 0 で終わる。
-mise exec -- node scripts/orca-open-issue.ts
+# 紐付いた Issue を内蔵ブラウザのタブで開き、作成の画面で選んだエージェントを、Issue に着手する指示を付けて起動する。
+# 作業の補助なので、失敗しても警告を出して 0 で終わる。
+mise exec -- node scripts/orca-start-issue.ts

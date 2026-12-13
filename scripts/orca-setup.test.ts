@@ -1,7 +1,8 @@
-// scripts/orca-setup.sh と scripts/orca-open-issue.ts が、依存を入れ、紐付いた Issue を内蔵ブラウザのタブで開くこと（Issue #99）。
+// scripts/orca-setup.sh と scripts/orca-start-issue.ts が、依存を入れ、紐付いた Issue を内蔵ブラウザのタブで開き、
+// 作成の画面で選んだエージェントを Issue に着手する指示を付けて起動すること（Issue #99）。
 //
-// mise・pnpm・orca は偽の CLI に差し替え、呼ばれた引数をログに残す。偽の mise は、exec -- の後のコマンドを実行する。
-// Issue を開く処理は画面の補助なので、取得や表示に失敗しても 0 で終わることを確かめる。
+// mise・pnpm・orca・gh は偽の CLI に差し替え、呼ばれた引数をログに残す。偽の mise は、exec -- の後のコマンドを実行する。
+// Issue を開く処理とエージェントを起動する処理は作業の補助なので、取得・表示・起動に失敗しても 0 で終わることを確かめる。
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -29,7 +30,7 @@ function fakeCli(bin: string, name: string, body: string) {
   chmodSync(join(bin, name), 0o755);
 }
 
-/** ワークスペースの代わりのリポジトリ。HEAD は origin/main に入っている。scripts/orca-open-issue.ts はこのリポジトリのものを写す。 */
+/** ワークスペースの代わりのリポジトリ。HEAD は origin/main に入っている。scripts/orca-start-issue.ts はこのリポジトリのものを写す。 */
 function makeWorkspace() {
   const root = mkdtempSync(join(tmpdir(), "orca-setup-"));
   roots.push(root);
@@ -37,7 +38,7 @@ function makeWorkspace() {
   const bin = join(root, "bin");
   mkdirSync(join(ws, "scripts"), { recursive: true });
   mkdirSync(bin);
-  writeFileSync(join(ws, "scripts", "orca-open-issue.ts"), readFileSync(join(scripts, "orca-open-issue.ts")));
+  writeFileSync(join(ws, "scripts", "orca-start-issue.ts"), readFileSync(join(scripts, "orca-start-issue.ts")));
   git(ws, "init", "--quiet", "--initial-branch=shoji9x9/issue-12");
   git(ws, "add", ".");
   git(ws, "commit", "--quiet", "-m", "init");
@@ -52,23 +53,47 @@ function makeWorkspace() {
   writeFileSync(join(bin, "node"), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`);
   chmodSync(join(bin, "node"), 0o755);
   // reference list は FAKE_REFS を出し、tab create は FAKE_TAB_RC で終わる。
+  // worktree show は FAKE_WORKTREE を出して FAKE_WORKTREE_RC で終わり、agent launch は FAKE_LAUNCH_SLEEP 秒待って FAKE_LAUNCH_RC で終わる。
   fakeCli(
     bin,
     "orca",
-    'case "$1 $2" in\n  "reference list") printf \'%s\' "$FAKE_REFS"; exit "${FAKE_REFS_RC:-0}" ;;\n  "tab create") exit "${FAKE_TAB_RC:-0}" ;;\nesac',
+    [
+      'case "$1 $2" in',
+      '  "reference list") printf \'%s\' "$FAKE_REFS"; exit "${FAKE_REFS_RC:-0}" ;;',
+      '  "tab create") exit "${FAKE_TAB_RC:-0}" ;;',
+      '  "worktree show") printf \'%s\' "$FAKE_WORKTREE"; exit "${FAKE_WORKTREE_RC:-0}" ;;',
+      '  "agent launch") sleep "${FAKE_LAUNCH_SLEEP:-0}"; exit "${FAKE_LAUNCH_RC:-0}" ;;',
+      "esac",
+    ].join("\n"),
   );
+  // gh は FAKE_GH_URL を出して FAKE_GH_RC で終わる。
+  fakeCli(bin, "gh", 'if [ -n "$FAKE_GH_URL" ]; then printf \'%s\\n\' "$FAKE_GH_URL"; fi\nexit "${FAKE_GH_RC:-0}"');
   return { root, ws, bin, log: join(root, "calls.log") };
 }
 
 type Workspace = ReturnType<typeof makeWorkspace>;
 
-function refs(items: { provider: string; type: string; url: string }[]) {
+function refs(items: { provider: string; type: string; url?: string; number?: unknown }[]) {
   return JSON.stringify({ ok: true, result: { references: items } });
 }
+
+/** `orca worktree show --json` の出力のうち、scripts/orca-start-issue.ts が読む項目だけを持つもの。 */
+function worktree(agent: unknown) {
+  return JSON.stringify({ ok: true, result: { worktree: { createdWithAgent: agent } } });
+}
+
+const PROMPT = `${ISSUE_URL} に着手して下さい。Orca が作った今のブランチで作業し、別のブランチを作らないで下さい。`;
 
 /** 呼び出しのログに、ISSUE_URL をタブで開いた行がそのままあるか。 */
 function tabCreated(calls: string, fx: Workspace): boolean {
   return calls.split("\n").some((line) => line === `orca tab create --url ${ISSUE_URL} --worktree path:${fx.ws} --json`);
+}
+
+/** 呼び出しのログに、agent のエージェントを Issue に着手する指示付きで起動した行がそのままあるか。 */
+function launched(calls: string, fx: Workspace, agent: string): boolean {
+  return calls
+    .split("\n")
+    .some((line) => line === `orca agent launch --agent ${agent} --worktree path:${fx.ws} --prompt ${PROMPT} --json`);
 }
 
 function run(fx: Workspace, env: NodeJS.ProcessEnv = {}) {
@@ -82,6 +107,7 @@ function run(fx: Workspace, env: NodeJS.ProcessEnv = {}) {
       ORCA_CLI_COMMAND: join(fx.bin, "orca"),
       FAKE_LOG: fx.log,
       FAKE_REFS: refs([{ provider: "github", type: "issue", url: ISSUE_URL }]),
+      FAKE_WORKTREE: worktree("claude"),
       ...env,
     },
   });
@@ -89,7 +115,7 @@ function run(fx: Workspace, env: NodeJS.ProcessEnv = {}) {
   return { ...res, out: `${res.stdout}${res.stderr}`, calls };
 }
 
-test("依存を入れ、紐付いた Issue をタブで開く", () => {
+test("依存を入れ、紐付いた Issue をタブで開き、選んだエージェントを着手の指示付きで起動する", () => {
   const fx = makeWorkspace();
   const res = run(fx);
   assert.equal(res.status, 0, res.out);
@@ -97,24 +123,102 @@ test("依存を入れ、紐付いた Issue をタブで開く", () => {
   assert.match(res.calls, /^mise install$/m);
   assert.match(res.calls, /^pnpm install --frozen-lockfile$/m);
   assert.ok(tabCreated(res.calls, fx), res.calls);
+  assert.ok(launched(res.calls, fx, "claude"), res.calls);
+  assert.doesNotMatch(res.calls, /^gh/m);
 });
 
-test("GitHub の Issue が無く PR だけが紐付いていれば、タブを開かない", () => {
+test("Codex を選んで作れば、Codex を同じ指示で起動する", () => {
+  const fx = makeWorkspace();
+  const res = run(fx, { FAKE_WORKTREE: worktree("codex") });
+  assert.equal(res.status, 0, res.out);
+  assert.ok(launched(res.calls, fx, "codex"), res.calls);
+});
+
+test.each([
+  ["数値", 12],
+  ["文字列", "12"],
+])("Issue の番号だけが%sで返されれば、gh で取得した URL をタブで開き、エージェントに渡す", (_name, number) => {
+  const fx = makeWorkspace();
+  const res = run(fx, {
+    FAKE_REFS: refs([{ provider: "github", type: "issue", number }]),
+    FAKE_GH_URL: ISSUE_URL,
+  });
+  assert.equal(res.status, 0, res.out);
+  assert.match(res.calls, /^gh issue view 12 --json url --jq \.url$/m);
+  assert.ok(tabCreated(res.calls, fx), res.calls);
+  assert.ok(launched(res.calls, fx, "claude"), res.calls);
+});
+
+test.each([0, -1, 1.5, "abc", "", "012"])(
+  "Issue の番号が正の整数でなく（%s）URL も無ければ、紐付いていないとみなし、タブを開かずエージェントも起動しない",
+  (number) => {
+    const fx = makeWorkspace();
+    const res = run(fx, {
+      FAKE_REFS: refs([{ provider: "github", type: "issue", number }]),
+      FAKE_GH_URL: ISSUE_URL,
+    });
+    assert.equal(res.status, 0, res.out);
+    assert.doesNotMatch(res.calls, /^gh|tab create|worktree show|agent launch/m);
+  },
+);
+
+test.each([
+  ["gh が失敗する", { FAKE_GH_RC: "1" }],
+  ["gh が Issue のページでない URL を返す", { FAKE_GH_URL: "file:///etc/passwd" }],
+])("Issue の番号だけが返され、%s なら、警告を出し、タブを開かずエージェントも起動せずに 0 で終わる", (_name, env) => {
+  const fx = makeWorkspace();
+  const res = run(fx, { FAKE_REFS: refs([{ provider: "github", type: "issue", number: 12 }]), ...env });
+  assert.equal(res.status, 0, res.out);
+  assert.match(res.stderr, /警告/);
+  assert.doesNotMatch(res.calls, /tab create|worktree show|agent launch/);
+});
+
+test.each([
+  ["エージェントが選ばれていない（null）", { FAKE_WORKTREE: worktree(null) }, false],
+  ["エージェントが空の文字列", { FAKE_WORKTREE: worktree("") }, false],
+  ["worktree show が失敗する", { FAKE_WORKTREE_RC: "1" }, true],
+  ["worktree show の出力を JSON として読めない", { FAKE_WORKTREE: "not json" }, true],
+])("%s なら、タブは開き、エージェントを起動せずに 0 で終わる", (_name, env, warns) => {
+  const fx = makeWorkspace();
+  const res = run(fx, env);
+  assert.equal(res.status, 0, res.out);
+  assert.ok(tabCreated(res.calls, fx), res.calls);
+  assert.doesNotMatch(res.calls, /agent launch/);
+  if (warns) assert.match(res.stderr, /警告/);
+});
+
+test("エージェントを起動できなければ、警告に手で送る指示を出して 0 で終わる", () => {
+  const fx = makeWorkspace();
+  const res = run(fx, { FAKE_LAUNCH_RC: "1" });
+  assert.equal(res.status, 0, res.out);
+  assert.ok(launched(res.calls, fx, "claude"), res.calls);
+  assert.match(res.stderr, /起動できなかった/);
+  assert.ok(res.stderr.includes(PROMPT), res.stderr);
+});
+
+test("エージェントの起動が上限の時間に終わらなければ、待たずに警告を出して 0 で終わる", () => {
+  const fx = makeWorkspace();
+  const res = run(fx, { FAKE_LAUNCH_SLEEP: "10", ORCA_SETUP_LAUNCH_TIMEOUT_MS: "500" });
+  assert.equal(res.status, 0, res.out);
+  assert.match(res.stderr, /秒待っても終わらない/);
+});
+
+test("GitHub の Issue が無く PR だけが紐付いていれば、タブを開かずエージェントも起動しない", () => {
   const fx = makeWorkspace();
   const res = run(fx, {
     FAKE_REFS: refs([{ provider: "github", type: "pr", url: "https://github.com/o/r/pull/3" }]),
   });
   assert.equal(res.status, 0, res.out);
-  assert.doesNotMatch(res.calls, /tab create/);
+  assert.doesNotMatch(res.calls, /tab create|agent launch/);
 });
 
-test("GitHub の Issue のページでない URL は開かない", () => {
+test("GitHub の Issue のページでない URL は、開かずエージェントにも渡さない", () => {
   const fx = makeWorkspace();
   const res = run(fx, {
     FAKE_REFS: refs([{ provider: "github", type: "issue", url: "file:///etc/passwd" }]),
   });
   assert.equal(res.status, 0, res.out);
-  assert.doesNotMatch(res.calls, /tab create/);
+  assert.doesNotMatch(res.calls, /tab create|agent launch/);
 });
 
 test("Issue が複数紐付いていれば、最初の Issue だけを開く", () => {
@@ -133,20 +237,21 @@ test("Issue が複数紐付いていれば、最初の Issue だけを開く", (
 test.each([
   ["紐付きを取得できない", { FAKE_REFS_RC: "1" }],
   ["紐付きの出力を JSON として読めない", { FAKE_REFS: "not json" }],
-])("%s なら、警告を出し、タブを開かずに 0 で終わる", (_name, env) => {
+])("%s なら、警告を出し、タブを開かずエージェントも起動せずに 0 で終わる", (_name, env) => {
   const fx = makeWorkspace();
   const res = run(fx, env);
   assert.equal(res.status, 0, res.out);
   assert.match(res.stderr, /警告/);
-  assert.doesNotMatch(res.calls, /tab create/);
+  assert.doesNotMatch(res.calls, /tab create|agent launch/);
 });
 
-test("タブを開けなくても、警告を出して 0 で終わる", () => {
+test("タブを開けなくても、警告を出し、エージェントは起動して 0 で終わる", () => {
   const fx = makeWorkspace();
   const res = run(fx, { FAKE_TAB_RC: "1" });
   assert.equal(res.status, 0, res.out);
   assert.ok(tabCreated(res.calls, fx), res.calls);
   assert.match(res.stderr, /タブで Issue を開けなかった/);
+  assert.ok(launched(res.calls, fx, "claude"), res.calls);
 });
 
 test("ワークスペースの commit が origin/main に入っていなければ（fork の PR など）、何も動かさずに 0 以外で終わる", () => {
