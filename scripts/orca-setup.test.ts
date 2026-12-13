@@ -53,7 +53,7 @@ function makeWorkspace() {
   writeFileSync(join(bin, "node"), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`);
   chmodSync(join(bin, "node"), 0o755);
   // reference list は FAKE_REFS を出し、tab create は FAKE_TAB_RC で終わる。
-  // agent launch は FAKE_LAUNCH_SLEEP 秒待って FAKE_LAUNCH_RC で終わる。
+  // agent launch は FAKE_LAUNCH_SLEEP 秒待って FAKE_LAUNCH_RC で終わる。FAKE_LAUNCH_BG があれば、標準出力を握る子を残して終わる。
   fakeCli(
     bin,
     "orca",
@@ -61,7 +61,9 @@ function makeWorkspace() {
       'case "$1 $2" in',
       '  "reference list") printf \'%s\' "$FAKE_REFS"; exit "${FAKE_REFS_RC:-0}" ;;',
       '  "tab create") exit "${FAKE_TAB_RC:-0}" ;;',
-      '  "agent launch") sleep "${FAKE_LAUNCH_SLEEP:-0}"; exit "${FAKE_LAUNCH_RC:-0}" ;;',
+      '  "agent launch")',
+      '    if [ -n "$FAKE_LAUNCH_BG" ]; then sleep "$FAKE_LAUNCH_BG" 2>/dev/null & fi',
+      '    sleep "${FAKE_LAUNCH_SLEEP:-0}"; exit "${FAKE_LAUNCH_RC:-0}" ;;',
       "esac",
     ].join("\n"),
   );
@@ -168,6 +170,7 @@ test("Issue の URL が GitHub の Issue のページでなければ、番号が
 test.each([
   ["ワークスペースのリポジトリが分からない", worktree("claude", null)],
   ["ワークスペースのリポジトリが GitHub の形でない", worktree("claude", "github:o/r/x")],
+  ["ワークスペースのリポジトリの名前が . と .. だけ", worktree("claude", "github:../..")],
   ["ワークスペースの情報が無い", null],
 ])("Issue の番号だけが返され、%s なら、警告を出し、タブを開かずエージェントも起動せずに 0 で終わる", (_name, wt) => {
   const fx = makeWorkspace();
@@ -212,6 +215,15 @@ test("起動の上限の時間の指定が正の整数でなくても、既定�
   const res = run(fx, { ORCA_SETUP_LAUNCH_TIMEOUT_MS: "-1" });
   assert.equal(res.status, 0, res.out);
   assert.ok(launched(res.calls, fx, "claude"), res.calls);
+});
+
+test("起動した子が標準出力を握り続けても、launch が終われば待たずに 0 で終わる", () => {
+  const fx = makeWorkspace();
+  const started = Date.now();
+  const res = run(fx, { FAKE_LAUNCH_BG: "5" });
+  assert.equal(res.status, 0, res.out);
+  assert.ok(launched(res.calls, fx, "claude"), res.calls);
+  assert.ok(Date.now() - started < 4000, `${Date.now() - started} ms`);
 });
 
 test("エージェントの起動が上限の時間に終わらなければ、待たずに警告を出して 0 で終わる", () => {

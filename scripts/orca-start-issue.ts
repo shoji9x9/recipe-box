@@ -1,13 +1,19 @@
 // ワークスペースに紐付いた GitHub の Issue を Orca の内蔵ブラウザのタブで開き、
 // 作成の画面で選んだエージェントを、その Issue に着手する指示を付けて起動する（scripts/orca-setup.sh から呼ぶ）。
 // どちらも作業の補助なので、取得・表示・起動に失敗しても、警告を出して 0 で終わる（docs/orca-workspace.md）。
-import { spawnSync } from "node:child_process";
+import { type StdioOptions, spawnSync } from "node:child_process";
 
 /**
- * タブで開き、エージェントに渡すのは、GitHub の Issue のページの URL だけにする。
- * URL はエージェントへの指示に入るので、owner と repo は GitHub が名前に許す文字（英数字・`_`・`.`・`-`）だけを受け、改行などを入れさせない。
+ * GitHub の owner と repo の名前。GitHub が名前に許す文字（英数字・`_`・`.`・`-`）だけを受け、改行などを入れさせない。
+ * `.` と `..` のような、`.` と `-` だけの名前は、URL のパスの意味を変えるので受けない。
  */
-const ISSUE_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/[1-9]\d*$/;
+const NAME = String.raw`[\w.-]*\w[\w.-]*`;
+
+/** タブで開き、エージェントに渡す（指示に入れる）のは、GitHub の Issue のページの URL だけにする。 */
+const ISSUE_URL = new RegExp(String.raw`^https://github\.com/${NAME}/${NAME}/issues/[1-9]\d*$`);
+
+/** Orca の projectId のうち、GitHub のリポジトリを表すもの（`github:<owner>/<repo>`）。 */
+const GITHUB_PROJECT = new RegExp(String.raw`^github:(${NAME}/${NAME})$`);
 
 /** 環境変数の値が正の整数ならその値を、そうでなければ既定の値を返す（spawnSync は負の値や Infinity で例外を投げる）。 */
 function positiveInt(value: string | undefined, fallback: number): number {
@@ -54,7 +60,7 @@ function workspace(value: unknown): Workspace | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const wt = value as { createdWithAgent?: unknown; projectId?: unknown };
   const agent = typeof wt?.createdWithAgent === "string" && wt.createdWithAgent !== "" ? wt.createdWithAgent : undefined;
-  const project = typeof wt?.projectId === "string" ? /^github:([\w.-]+\/[\w.-]+)$/.exec(wt.projectId) : null;
+  const project = typeof wt?.projectId === "string" ? GITHUB_PROJECT.exec(wt.projectId) : null;
   return { agent, repo: project?.[1] };
 }
 
@@ -63,13 +69,13 @@ function startPrompt(url: string): string {
   return `${url} に着手して下さい。Orca が作った今のブランチで作業し、別のブランチを作らないで下さい。`;
 }
 
-function run(cmd: string, args: string[], timeout = CALL_TIMEOUT_MS) {
-  return spawnSync(cmd, args, { encoding: "utf8", timeout });
+function run(cmd: string, args: string[], timeout = CALL_TIMEOUT_MS, stdio: StdioOptions = "pipe") {
+  return spawnSync(cmd, args, { encoding: "utf8", timeout, stdio });
 }
 
 function failure(res: ReturnType<typeof run>, timeout = CALL_TIMEOUT_MS): string {
   if ((res.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT") return `${timeout / 1000} 秒待っても終わらない`;
-  return `終了コード ${res.status ?? res.signal ?? res.error?.message}: ${res.stderr}`;
+  return `終了コード ${res.status ?? res.signal ?? res.error?.message}: ${res.stderr ?? ""}`;
 }
 
 /** `orca reference list --json` を呼び、紐付いた Issue とワークスペースの情報を返す。失敗すれば例外を投げる。 */
@@ -142,6 +148,9 @@ function main() {
     orca,
     ["agent", "launch", "--agent", ws.agent, "--worktree", selector, "--prompt", prompt, "--json"],
     LAUNCH_TIMEOUT_MS,
+    // launch が起動した子が標準出力を握り続けると、パイプで受ける spawnSync は上限で launch を止めても戻らない。
+    // そのため、出力をパイプで受けない（標準エラーはセットアップの出力にそのまま出す）。
+    ["ignore", "ignore", "inherit"],
   );
   if (launch.status !== 0) {
     // 上限に達したときは、Orca が起動を受け付けた後かもしれないので、起動できなかったとは書かない。
