@@ -58,8 +58,7 @@ Orca が作ったワークスペースで、primary checkout の `scripts/orca-s
    ワークスペースのものを読むなら、ブランチで `orca.yaml` を書き換えてこの確認を外せるので、信頼できない PR のワークスペースは Orca で作らない。
 2. `mise trust`・`mise install`・`pnpm install --frozen-lockfile` を実行する（`pnpm install` が lefthook の git フックも有効にする）。
 3. ワークスペースに紐付いた GitHub の Issue を `orca reference list` で調べ、`orca tab create` で内蔵ブラウザのタブに開く（`scripts/orca-start-issue.ts`。4 も同じ）。
-   Orca は Issue の番号だけを返し、URL を返さないことがあるので、そのときは `gh issue view` で URL を取得する。
-   番号は、ワークスペースのリポジトリ（`orca worktree show` の `projectId`）の Issue とみなす。
+   Orca は Issue の番号だけを返し、URL を返さないことがあるので、そのときは番号を、ワークスペースのリポジトリ（`orca worktree show` の `projectId`）の Issue とみなして URL を組み立てる。
 4. 作成の画面で選んだエージェント（`orca worktree show` の `createdWithAgent`）を、`orca agent launch --agent <エージェント> --prompt "<指示>"` で起動する。
    指示は「`<Issue の URL>` に着手して下さい。Orca が作った今のブランチで作業し、別のブランチを作らないで下さい。」で、どのエージェントでも通じる、ふつうの文にしている。
    `--surface` を付けないので、Chat と CLI のどちらで起動するかは、Orca の設定に従う。

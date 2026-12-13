@@ -12,7 +12,7 @@ function positiveInt(value: string | undefined, fallback: number): number {
   return Number.isInteger(n) && n > 0 ? n : fallback;
 }
 
-/** orca と gh の呼び出しの上限（ミリ秒）。待ち続けて、セットアップ（とエージェントの起動）が止まらないようにする。 */
+/** orca の呼び出しの上限（ミリ秒）。待ち続けて、セットアップ（とエージェントの起動）が止まらないようにする。 */
 const CALL_TIMEOUT_MS = 30_000;
 
 /** launch がセットアップの終わりを待って、セットアップが止まらないように置く上限（ミリ秒）。 */
@@ -44,6 +44,7 @@ type Workspace = { agent: string | undefined; repo: string | undefined };
 /**
  * `orca worktree show --json` の出力から、作成の画面で選んだエージェント（createdWithAgent）と、
  * ワークスペースの GitHub のリポジトリ（projectId の `github:<owner>/<repo>`）を取り出す。
+ * projectId の形は Orca の文書に書かれていない（Orca 1.4.308 で確かめた）。変わると、番号だけが返るときに URL を決められなくなる。
  */
 function workspace(json: string): Workspace {
   const parsed: unknown = JSON.parse(json);
@@ -63,13 +64,31 @@ function run(cmd: string, args: string[], timeout = CALL_TIMEOUT_MS) {
   return spawnSync(cmd, args, { encoding: "utf8", timeout });
 }
 
-function timedOut(res: ReturnType<typeof run>): boolean {
-  return (res.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+function failure(res: ReturnType<typeof run>, timeout = CALL_TIMEOUT_MS): string {
+  if ((res.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT") return `${timeout / 1000} 秒待っても終わらない`;
+  return `終了コード ${res.status ?? res.signal ?? res.error?.message}: ${res.stderr}`;
 }
 
-function failure(res: ReturnType<typeof run>): string {
-  if (timedOut(res)) return "上限の時間に終わらない";
-  return `終了コード ${res.status ?? res.signal ?? res.error?.message}: ${res.stderr}`;
+/** orca を呼び、0 で終われば標準出力を返す。失敗すれば例外を投げる。 */
+function orcaOutput(orca: string, args: string[]): string {
+  const res = run(orca, args);
+  if (res.status !== 0) throw new Error(failure(res));
+  return res.stdout;
+}
+
+/**
+ * Issue の URL を決める。Orca が番号だけを返したときは、ワークスペースのリポジトリの Issue とみなして URL を組み立てる。
+ * 決められなければ、警告を出して undefined を返す。
+ */
+function issueUrl(ref: IssueRef, ws: Workspace | undefined): string | undefined {
+  if (ref.url !== undefined) return ref.url;
+  if (ws?.repo === undefined) {
+    console.error(
+      `警告: ワークスペースのリポジトリが分からないので、紐付いた Issue（番号: ${ref.number}）の URL を決められず、タブを開かず、エージェントも起動しない`,
+    );
+    return undefined;
+  }
+  return `https://github.com/${ws.repo}/issues/${ref.number}`;
 }
 
 function main() {
@@ -79,9 +98,7 @@ function main() {
 
   let ref: IssueRef | undefined;
   try {
-    const list = run(orca, ["reference", "list", "--worktree", selector, "--json"]);
-    if (list.status !== 0) throw new Error(failure(list));
-    ref = issueRef(list.stdout);
+    ref = issueRef(orcaOutput(orca, ["reference", "list", "--worktree", selector, "--json"]));
   } catch (e) {
     console.error(`警告: ワークスペースに紐付いた Issue を取得できないので、タブを開かず、エージェントも起動しない: ${String(e)}`);
     return;
@@ -94,35 +111,13 @@ function main() {
   // 取得できなくても、Issue のタブは開く。
   let ws: Workspace | undefined;
   try {
-    const show = run(orca, ["worktree", "show", "--worktree", selector, "--json"]);
-    if (show.status !== 0) throw new Error(failure(show));
-    ws = workspace(show.stdout);
+    ws = workspace(orcaOutput(orca, ["worktree", "show", "--worktree", selector, "--json"]));
   } catch (e) {
     console.error(`警告: ワークスペースの情報（作ったエージェントとリポジトリ）を取得できない: ${String(e)}`);
   }
 
-  // URL が無ければ、番号から gh で取得する。番号はワークスペースのリポジトリの Issue とみなし、
-  // gh が git remote から選ぶリポジトリ（fork の upstream など）と取り違えないよう、--repo で指し、返った URL も確かめる。
-  let url = ref.url;
-  if (url === undefined && ref.number !== undefined) {
-    if (ws?.repo === undefined) {
-      console.error(`警告: ワークスペースのリポジトリが分からないので、紐付いた Issue（番号: ${ref.number}）の URL を決められない`);
-    } else {
-      const view = run("gh", ["issue", "view", ref.number, "--repo", ws.repo, "--json", "url", "--jq", ".url"]);
-      const got = view.stdout?.trim() ?? "";
-      if (view.status === 0 && got === `https://github.com/${ws.repo}/issues/${ref.number}`) {
-        url = got;
-      } else {
-        console.error(
-          `警告: 紐付いた Issue（番号: ${ref.number}）の URL を gh で取得できない: ${view.status === 0 ? `想定と違う URL: ${got}` : failure(view)}`,
-        );
-      }
-    }
-  }
-  if (url === undefined) {
-    console.error("警告: 紐付いた Issue の URL を決められないので、タブを開かず、エージェントも起動しない");
-    return;
-  }
+  const url = issueUrl(ref, ws);
+  if (url === undefined) return;
 
   const tab = run(orca, ["tab", "create", "--url", url, "--worktree", selector, "--json"]);
   if (tab.status === 0) {
@@ -151,9 +146,8 @@ function main() {
     LAUNCH_TIMEOUT_MS,
   );
   if (launch.status !== 0) {
-    const reason = timedOut(launch) ? `${LAUNCH_TIMEOUT_MS / 1000} 秒待っても終わらない` : failure(launch);
     console.error(
-      `警告: ${ws.agent} を起動できなかった（${reason}）。エージェントが起動していないことを確かめてから、次の指示を手で送る: ${prompt}`,
+      `警告: ${ws.agent} を起動できなかった（${failure(launch, LAUNCH_TIMEOUT_MS)}）。エージェントが起動していないことを確かめてから、次の指示を手で送る: ${prompt}`,
     );
     return;
   }
