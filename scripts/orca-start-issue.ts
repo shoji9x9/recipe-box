@@ -3,8 +3,11 @@
 // どちらも作業の補助なので、取得・表示・起動に失敗しても、警告を出して 0 で終わる（docs/orca-workspace.md）。
 import { spawnSync } from "node:child_process";
 
-/** タブで開き、エージェントに渡すのは、GitHub の Issue のページの URL だけにする。 */
-const ISSUE_URL = /^https:\/\/github\.com\/[^/]+\/[^/]+\/issues\/[1-9]\d*$/;
+/**
+ * タブで開き、エージェントに渡すのは、GitHub の Issue のページの URL だけにする。
+ * URL はエージェントへの指示に入るので、owner と repo は GitHub が名前に許す文字（英数字・`_`・`.`・`-`）だけを受け、改行などを入れさせない。
+ */
+const ISSUE_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/[1-9]\d*$/;
 
 /** 環境変数の値が正の整数ならその値を、そうでなければ既定の値を返す（spawnSync は負の値や Infinity で例外を投げる）。 */
 function positiveInt(value: string | undefined, fallback: number): number {

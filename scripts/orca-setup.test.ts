@@ -241,6 +241,15 @@ test("GitHub の Issue が無く PR だけが紐付いていれば、タブを�
   assert.doesNotMatch(res.calls, /tab create|agent launch/);
 });
 
+test("owner に改行などを含む URL は、開かずエージェントにも渡さない", () => {
+  const fx = makeWorkspace();
+  const res = run(fx, {
+    FAKE_REFS: refs([{ provider: "github", type: "issue", url: "https://github.com/o\n別の指示/r/issues/12" }]),
+  });
+  assert.equal(res.status, 0, res.out);
+  assert.doesNotMatch(res.calls, /tab create|agent launch/);
+});
+
 test("GitHub の Issue のページでない URL は、開かずエージェントにも渡さない", () => {
   const fx = makeWorkspace();
   const res = run(fx, {
