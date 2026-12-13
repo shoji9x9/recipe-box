@@ -6,8 +6,17 @@ import { spawnSync } from "node:child_process";
 /** タブで開き、エージェントに渡すのは、GitHub の Issue のページの URL だけにする。 */
 const ISSUE_URL = /^https:\/\/github\.com\/[^/]+\/[^/]+\/issues\/[1-9]\d*$/;
 
+/** 環境変数の値が正の整数ならその値を、そうでなければ既定の値を返す（spawnSync は負の値や Infinity で例外を投げる）。 */
+function positiveInt(value: string | undefined, fallback: number): number {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : fallback;
+}
+
+/** orca と gh の呼び出しの上限（ミリ秒）。待ち続けて、セットアップ（とエージェントの起動）が止まらないようにする。 */
+const CALL_TIMEOUT_MS = 30_000;
+
 /** launch がセットアップの終わりを待って、セットアップが止まらないように置く上限（ミリ秒）。 */
-const LAUNCH_TIMEOUT_MS = Number(process.env.ORCA_SETUP_LAUNCH_TIMEOUT_MS) || 60_000;
+const LAUNCH_TIMEOUT_MS = positiveInt(process.env.ORCA_SETUP_LAUNCH_TIMEOUT_MS, 60_000);
 
 type IssueRef = { url: string | undefined; number: string | undefined };
 
@@ -30,12 +39,19 @@ function issueRef(json: string): IssueRef | undefined {
   return undefined;
 }
 
-/** `orca worktree show --json` の出力から、作成の画面で選んだエージェント（createdWithAgent）を取り出す。無ければ undefined。 */
-function createdWithAgent(json: string): string | undefined {
+type Workspace = { agent: string | undefined; repo: string | undefined };
+
+/**
+ * `orca worktree show --json` の出力から、作成の画面で選んだエージェント（createdWithAgent）と、
+ * ワークスペースの GitHub のリポジトリ（projectId の `github:<owner>/<repo>`）を取り出す。
+ */
+function workspace(json: string): Workspace {
   const parsed: unknown = JSON.parse(json);
-  const agent = (parsed as { result?: { worktree?: { createdWithAgent?: unknown } } } | null)?.result?.worktree
-    ?.createdWithAgent;
-  return typeof agent === "string" && agent !== "" ? agent : undefined;
+  const wt = (parsed as { result?: { worktree?: { createdWithAgent?: unknown; projectId?: unknown } } } | null)?.result
+    ?.worktree;
+  const agent = typeof wt?.createdWithAgent === "string" && wt.createdWithAgent !== "" ? wt.createdWithAgent : undefined;
+  const project = typeof wt?.projectId === "string" ? /^github:([\w.-]+\/[\w.-]+)$/.exec(wt.projectId) : null;
+  return { agent, repo: project?.[1] };
 }
 
 /** 起動したエージェントに送る、Issue に着手する指示。 */
@@ -43,12 +59,17 @@ function startPrompt(url: string): string {
   return `${url} に着手して下さい。Orca が作った今のブランチで作業し、別のブランチを作らないで下さい。`;
 }
 
-function run(cmd: string, args: string[], timeout?: number) {
+function run(cmd: string, args: string[], timeout = CALL_TIMEOUT_MS) {
   return spawnSync(cmd, args, { encoding: "utf8", timeout });
 }
 
+function timedOut(res: ReturnType<typeof run>): boolean {
+  return (res.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+}
+
 function failure(res: ReturnType<typeof run>): string {
-  return `終了コード ${res.status ?? res.error?.message}: ${res.stderr}`;
+  if (timedOut(res)) return "上限の時間に終わらない";
+  return `終了コード ${res.status ?? res.signal ?? res.error?.message}: ${res.stderr}`;
 }
 
 function main() {
@@ -70,15 +91,36 @@ function main() {
     return;
   }
 
-  // URL が無ければ、番号から gh で取得する。gh は、ワークスペースの git remote から GitHub のリポジトリを決める。
+  // 取得できなくても、Issue のタブは開く。
+  let ws: Workspace | undefined;
+  try {
+    const show = run(orca, ["worktree", "show", "--worktree", selector, "--json"]);
+    if (show.status !== 0) throw new Error(failure(show));
+    ws = workspace(show.stdout);
+  } catch (e) {
+    console.error(`警告: ワークスペースの情報（作ったエージェントとリポジトリ）を取得できない: ${String(e)}`);
+  }
+
+  // URL が無ければ、番号から gh で取得する。番号はワークスペースのリポジトリの Issue とみなし、
+  // gh が git remote から選ぶリポジトリ（fork の upstream など）と取り違えないよう、--repo で指し、返った URL も確かめる。
   let url = ref.url;
   if (url === undefined && ref.number !== undefined) {
-    const view = run("gh", ["issue", "view", ref.number, "--json", "url", "--jq", ".url"]);
-    const got = view.stdout?.trim() ?? "";
-    if (view.status === 0 && ISSUE_URL.test(got)) url = got;
+    if (ws?.repo === undefined) {
+      console.error(`警告: ワークスペースのリポジトリが分からないので、紐付いた Issue（番号: ${ref.number}）の URL を決められない`);
+    } else {
+      const view = run("gh", ["issue", "view", ref.number, "--repo", ws.repo, "--json", "url", "--jq", ".url"]);
+      const got = view.stdout?.trim() ?? "";
+      if (view.status === 0 && got === `https://github.com/${ws.repo}/issues/${ref.number}`) {
+        url = got;
+      } else {
+        console.error(
+          `警告: 紐付いた Issue（番号: ${ref.number}）の URL を gh で取得できない: ${view.status === 0 ? `想定と違う URL: ${got}` : failure(view)}`,
+        );
+      }
+    }
   }
   if (url === undefined) {
-    console.error(`警告: 紐付いた Issue（番号: ${ref.number}）の URL を決められないので、タブを開かず、エージェントも起動しない`);
+    console.error("警告: 紐付いた Issue の URL を決められないので、タブを開かず、エージェントも起動しない");
     return;
   }
 
@@ -86,22 +128,17 @@ function main() {
   if (tab.status === 0) {
     console.log(`内蔵ブラウザのタブで Issue を開いた: ${url}`);
   } else {
-    console.error(`警告: 内蔵ブラウザのタブで Issue を開けなかった: ${url} ${tab.stderr}`);
+    console.error(`警告: 内蔵ブラウザのタブで Issue を開けなかった: ${url} ${failure(tab)}`);
   }
 
   // Issue の一覧から作ると、Orca はエージェントのチャットの入力欄に Issue の URL を入れるだけで送らず、orca.yaml の issueCommand も使わない。
   // そのチャットは、最初のメッセージを送るまでエージェントのセッションにならないので、orca agent send で送れない。
   // そのため、作成の画面で選んだエージェントを、指示を付けて orca agent launch で別に起動する（shoji9x9/quipcam#224）。
-  let agent: string | undefined;
-  try {
-    const show = run(orca, ["worktree", "show", "--worktree", selector, "--json"]);
-    if (show.status !== 0) throw new Error(failure(show));
-    agent = createdWithAgent(show.stdout);
-  } catch (e) {
-    console.error(`警告: ワークスペースを作ったエージェントを取得できないので、エージェントを起動しない: ${String(e)}`);
+  if (ws === undefined) {
+    console.error("警告: ワークスペースを作ったエージェントが分からないので、エージェントを起動しない");
     return;
   }
-  if (agent === undefined) {
+  if (ws.agent === undefined) {
     console.log("ワークスペースを作るときにエージェントが選ばれていないので、エージェントを起動しない");
     return;
   }
@@ -110,20 +147,17 @@ function main() {
   const prompt = startPrompt(url);
   const launch = run(
     orca,
-    ["agent", "launch", "--agent", agent, "--worktree", selector, "--prompt", prompt, "--json"],
+    ["agent", "launch", "--agent", ws.agent, "--worktree", selector, "--prompt", prompt, "--json"],
     LAUNCH_TIMEOUT_MS,
   );
   if (launch.status !== 0) {
-    const reason =
-      launch.error !== undefined && (launch.error as NodeJS.ErrnoException).code === "ETIMEDOUT"
-        ? `${LAUNCH_TIMEOUT_MS / 1000} 秒待っても終わらない`
-        : failure(launch);
+    const reason = timedOut(launch) ? `${LAUNCH_TIMEOUT_MS / 1000} 秒待っても終わらない` : failure(launch);
     console.error(
-      `警告: ${agent} を起動できなかった（${reason}）。エージェントが起動していないことを確かめてから、次の指示を手で送る: ${prompt}`,
+      `警告: ${ws.agent} を起動できなかった（${reason}）。エージェントが起動していないことを確かめてから、次の指示を手で送る: ${prompt}`,
     );
     return;
   }
-  console.log(`${agent} を起動し、Issue に着手する指示を送った: ${url}`);
+  console.log(`${ws.agent} を起動し、Issue に着手する指示を送った: ${url}`);
 }
 
 main();

@@ -78,8 +78,8 @@ function refs(items: { provider: string; type: string; url?: string; number?: un
 }
 
 /** `orca worktree show --json` の出力のうち、scripts/orca-start-issue.ts が読む項目だけを持つもの。 */
-function worktree(agent: unknown) {
-  return JSON.stringify({ ok: true, result: { worktree: { createdWithAgent: agent } } });
+function worktree(agent: unknown, projectId: unknown = "github:o/r") {
+  return JSON.stringify({ ok: true, result: { worktree: { createdWithAgent: agent, projectId } } });
 }
 
 const PROMPT = `${ISSUE_URL} に着手して下さい。Orca が作った今のブランチで作業し、別のブランチを作らないで下さい。`;
@@ -144,7 +144,7 @@ test.each([
     FAKE_GH_URL: ISSUE_URL,
   });
   assert.equal(res.status, 0, res.out);
-  assert.match(res.calls, /^gh issue view 12 --json url --jq \.url$/m);
+  assert.match(res.calls, /^gh issue view 12 --repo o\/r --json url --jq \.url$/m);
   assert.ok(tabCreated(res.calls, fx), res.calls);
   assert.ok(launched(res.calls, fx, "claude"), res.calls);
 });
@@ -165,12 +165,15 @@ test.each([0, -1, 1.5, "abc", "", "012"])(
 test.each([
   ["gh が失敗する", { FAKE_GH_RC: "1" }],
   ["gh が Issue のページでない URL を返す", { FAKE_GH_URL: "file:///etc/passwd" }],
+  ["gh がほかのリポジトリの Issue の URL を返す", { FAKE_GH_URL: "https://github.com/x/y/issues/12" }],
+  ["ワークスペースのリポジトリが分からない", { FAKE_GH_URL: ISSUE_URL, FAKE_WORKTREE: worktree("claude", null) }],
+  ["ワークスペースの情報を取得できない", { FAKE_GH_URL: ISSUE_URL, FAKE_WORKTREE_RC: "1" }],
 ])("Issue の番号だけが返され、%s なら、警告を出し、タブを開かずエージェントも起動せずに 0 で終わる", (_name, env) => {
   const fx = makeWorkspace();
   const res = run(fx, { FAKE_REFS: refs([{ provider: "github", type: "issue", number: 12 }]), ...env });
   assert.equal(res.status, 0, res.out);
   assert.match(res.stderr, /警告/);
-  assert.doesNotMatch(res.calls, /tab create|worktree show|agent launch/);
+  assert.doesNotMatch(res.calls, /tab create|agent launch/);
 });
 
 test.each([
@@ -194,6 +197,13 @@ test("エージェントを起動できなければ、警告に手で送る指�
   assert.ok(launched(res.calls, fx, "claude"), res.calls);
   assert.match(res.stderr, /起動できなかった/);
   assert.ok(res.stderr.includes(PROMPT), res.stderr);
+});
+
+test("起動の上限の時間の指定が正の整数でなくても、既定の上限で起動して 0 で終わる", () => {
+  const fx = makeWorkspace();
+  const res = run(fx, { ORCA_SETUP_LAUNCH_TIMEOUT_MS: "-1" });
+  assert.equal(res.status, 0, res.out);
+  assert.ok(launched(res.calls, fx, "claude"), res.calls);
 });
 
 test("エージェントの起動が上限の時間に終わらなければ、待たずに警告を出して 0 で終わる", () => {

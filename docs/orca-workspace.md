@@ -59,6 +59,7 @@ Orca が作ったワークスペースで、primary checkout の `scripts/orca-s
 2. `mise trust`・`mise install`・`pnpm install --frozen-lockfile` を実行する（`pnpm install` が lefthook の git フックも有効にする）。
 3. ワークスペースに紐付いた GitHub の Issue を `orca reference list` で調べ、`orca tab create` で内蔵ブラウザのタブに開く（`scripts/orca-start-issue.ts`。4 も同じ）。
    Orca は Issue の番号だけを返し、URL を返さないことがあるので、そのときは `gh issue view` で URL を取得する。
+   番号は、ワークスペースのリポジトリ（`orca worktree show` の `projectId`）の Issue とみなす。
 4. 作成の画面で選んだエージェント（`orca worktree show` の `createdWithAgent`）を、`orca agent launch --agent <エージェント> --prompt "<指示>"` で起動する。
    指示は「`<Issue の URL>` に着手して下さい。Orca が作った今のブランチで作業し、別のブランチを作らないで下さい。」で、どのエージェントでも通じる、ふつうの文にしている。
    `--surface` を付けないので、Chat と CLI のどちらで起動するかは、Orca の設定に従う。
@@ -73,6 +74,9 @@ Issue の一覧から作ると、作成の画面で選んだエージェント�
 このチャットは、最初のメッセージを送るまでエージェントのセッションにならず、外から指示を送れない。
 そのため、4 で同じエージェントを別に起動し、そちらが Issue の作業を始める（[shoji9x9/quipcam#224](https://github.com/shoji9x9/quipcam/pull/224) と同じ方法）。
 入力欄に URL が入っただけのチャットは使わないので、送らずに閉じる。送ると、同じ Issue で 2 つのエージェントが動く。
+セットアップは、エージェントがすでに指示を受け取ったかを見分けられないので、Issue とエージェントを指定して作ったワークスペースでは、いつもエージェントを起動する。
+そのため、CLI で `orca worktree create --issue <番号> --agent <エージェント> --prompt <指示>` のように指示も付けて作ると、同じ Issue で 2 つのエージェントが動く。CLI で作るときは `--prompt` を付けない。
+
 ターミナルはセットアップのもの（Setup）で足りるので、`orca.yaml` に `defaultTabs` を書かず、ターミナルのタブを足さない。ほかのターミナルが要るときは、画面から開く。
 
 ## 削除する
