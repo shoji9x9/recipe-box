@@ -21,16 +21,16 @@ const LAUNCH_TIMEOUT_MS = positiveInt(process.env.ORCA_SETUP_LAUNCH_TIMEOUT_MS, 
 type IssueRef = { url: string | undefined; number: string | undefined };
 
 /**
- * `orca reference list --json` の出力から、最初の GitHub の Issue の URL か番号を取り出す。無ければ undefined。
+ * `orca reference list` の出力の references から、最初の GitHub の Issue の URL か番号を取り出す。無ければ undefined。
  * Orca は Issue の番号だけを返し、URL を返さないことがある（Orca 1.4.302 で確かめられている。shoji9x9/quipcam#217）。
  */
-function issueRef(json: string): IssueRef | undefined {
-  const parsed: unknown = JSON.parse(json);
-  const refs = (parsed as { result?: { references?: unknown } } | null)?.result?.references;
+function issueRef(refs: unknown): IssueRef | undefined {
   if (!Array.isArray(refs)) return undefined;
   for (const ref of refs as { provider?: unknown; type?: unknown; url?: unknown; number?: unknown }[]) {
     if (ref?.provider !== "github" || ref.type !== "issue") continue;
-    const url = typeof ref.url === "string" && ISSUE_URL.test(ref.url) ? ref.url : undefined;
+    // URL があって GitHub の Issue のページでなければ、番号からも URL を組み立てない（別のリポジトリや別のホストの Issue かもしれないため）。
+    if (ref.url !== undefined && ref.url !== null && !(typeof ref.url === "string" && ISSUE_URL.test(ref.url))) continue;
+    const url = typeof ref.url === "string" ? ref.url : undefined;
     // 番号は、数値でも文字列でも、正の整数だけを受ける。
     const n = typeof ref.number === "number" || typeof ref.number === "string" ? String(ref.number) : "";
     const number = /^[1-9]\d*$/.test(n) ? n : undefined;
@@ -42,14 +42,14 @@ function issueRef(json: string): IssueRef | undefined {
 type Workspace = { agent: string | undefined; repo: string | undefined };
 
 /**
- * `orca worktree show --json` の出力から、作成の画面で選んだエージェント（createdWithAgent）と、
- * ワークスペースの GitHub のリポジトリ（projectId の `github:<owner>/<repo>`）を取り出す。
- * projectId の形は Orca の文書に書かれていない（Orca 1.4.308 で確かめた）。変わると、番号だけが返るときに URL を決められなくなる。
+ * `orca reference list` の出力の worktree から、作成の画面で選んだエージェント（createdWithAgent）と、
+ * ワークスペースの GitHub のリポジトリ（projectId の `github:<owner>/<repo>`）を取り出す。worktree が無ければ undefined。
+ * どちらも `orca worktree show` と同じ値で、形は Orca の文書に書かれていない（Orca 1.4.308 で確かめた）。
+ * projectId の形が変わると、番号だけが返るときに URL を決められなくなる。
  */
-function workspace(json: string): Workspace {
-  const parsed: unknown = JSON.parse(json);
-  const wt = (parsed as { result?: { worktree?: { createdWithAgent?: unknown; projectId?: unknown } } } | null)?.result
-    ?.worktree;
+function workspace(value: unknown): Workspace | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const wt = value as { createdWithAgent?: unknown; projectId?: unknown };
   const agent = typeof wt?.createdWithAgent === "string" && wt.createdWithAgent !== "" ? wt.createdWithAgent : undefined;
   const project = typeof wt?.projectId === "string" ? /^github:([\w.-]+\/[\w.-]+)$/.exec(wt.projectId) : null;
   return { agent, repo: project?.[1] };
@@ -69,11 +69,13 @@ function failure(res: ReturnType<typeof run>, timeout = CALL_TIMEOUT_MS): string
   return `終了コード ${res.status ?? res.signal ?? res.error?.message}: ${res.stderr}`;
 }
 
-/** orca を呼び、0 で終われば標準出力を返す。失敗すれば例外を投げる。 */
-function orcaOutput(orca: string, args: string[]): string {
-  const res = run(orca, args);
+/** `orca reference list --json` を呼び、紐付いた Issue とワークスペースの情報を返す。失敗すれば例外を投げる。 */
+function linked(orca: string, selector: string): { ref: IssueRef | undefined; ws: Workspace | undefined } {
+  const res = run(orca, ["reference", "list", "--worktree", selector, "--json"]);
   if (res.status !== 0) throw new Error(failure(res));
-  return res.stdout;
+  const parsed: unknown = JSON.parse(res.stdout);
+  const result = (parsed as { result?: { references?: unknown; worktree?: unknown } } | null)?.result;
+  return { ref: issueRef(result?.references), ws: workspace(result?.worktree) };
 }
 
 /**
@@ -97,8 +99,9 @@ function main() {
   const selector = `path:${worktree}`;
 
   let ref: IssueRef | undefined;
+  let ws: Workspace | undefined;
   try {
-    ref = issueRef(orcaOutput(orca, ["reference", "list", "--worktree", selector, "--json"]));
+    ({ ref, ws } = linked(orca, selector));
   } catch (e) {
     console.error(`警告: ワークスペースに紐付いた Issue を取得できないので、タブを開かず、エージェントも起動しない: ${String(e)}`);
     return;
@@ -106,14 +109,6 @@ function main() {
   if (ref === undefined) {
     console.log("ワークスペースに GitHub の Issue が紐付いていないので、タブを開かず、エージェントも起動しない");
     return;
-  }
-
-  // 取得できなくても、Issue のタブは開く。
-  let ws: Workspace | undefined;
-  try {
-    ws = workspace(orcaOutput(orca, ["worktree", "show", "--worktree", selector, "--json"]));
-  } catch (e) {
-    console.error(`警告: ワークスペースの情報（作ったエージェントとリポジトリ）を取得できない: ${String(e)}`);
   }
 
   const url = issueUrl(ref, ws);
@@ -146,9 +141,12 @@ function main() {
     LAUNCH_TIMEOUT_MS,
   );
   if (launch.status !== 0) {
-    console.error(
-      `警告: ${ws.agent} を起動できなかった（${failure(launch, LAUNCH_TIMEOUT_MS)}）。エージェントが起動していないことを確かめてから、次の指示を手で送る: ${prompt}`,
-    );
+    // 上限に達したときは、Orca が起動を受け付けた後かもしれないので、起動できなかったとは書かない。
+    const timedOut = (launch.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+    const what = timedOut
+      ? `${ws.agent} の起動が ${failure(launch, LAUNCH_TIMEOUT_MS)}。起動したかどうかは分からない`
+      : `${ws.agent} を起動できなかった（${failure(launch, LAUNCH_TIMEOUT_MS)}）`;
+    console.error(`警告: ${what}。エージェントが起動していないことを確かめてから、次の指示を手で送る: ${prompt}`);
     return;
   }
   console.log(`${ws.agent} を起動し、Issue に着手する指示を送った: ${url}`);

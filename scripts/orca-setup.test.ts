@@ -53,7 +53,7 @@ function makeWorkspace() {
   writeFileSync(join(bin, "node"), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`);
   chmodSync(join(bin, "node"), 0o755);
   // reference list は FAKE_REFS を出し、tab create は FAKE_TAB_RC で終わる。
-  // worktree show は FAKE_WORKTREE を出して FAKE_WORKTREE_RC で終わり、agent launch は FAKE_LAUNCH_SLEEP 秒待って FAKE_LAUNCH_RC で終わる。
+  // agent launch は FAKE_LAUNCH_SLEEP 秒待って FAKE_LAUNCH_RC で終わる。
   fakeCli(
     bin,
     "orca",
@@ -61,7 +61,6 @@ function makeWorkspace() {
       'case "$1 $2" in',
       '  "reference list") printf \'%s\' "$FAKE_REFS"; exit "${FAKE_REFS_RC:-0}" ;;',
       '  "tab create") exit "${FAKE_TAB_RC:-0}" ;;',
-      '  "worktree show") printf \'%s\' "$FAKE_WORKTREE"; exit "${FAKE_WORKTREE_RC:-0}" ;;',
       '  "agent launch") sleep "${FAKE_LAUNCH_SLEEP:-0}"; exit "${FAKE_LAUNCH_RC:-0}" ;;',
       "esac",
     ].join("\n"),
@@ -71,14 +70,17 @@ function makeWorkspace() {
 
 type Workspace = ReturnType<typeof makeWorkspace>;
 
-function refs(items: { provider: string; type: string; url?: string; number?: unknown }[]) {
-  return JSON.stringify({ ok: true, result: { references: items } });
+/** ワークスペースの情報。実際の出力（Orca 1.4.308）のうち、scripts/orca-start-issue.ts が読む項目だけを持つ。 */
+function worktree(agent: unknown, projectId: unknown = "github:o/r") {
+  return { createdWithAgent: agent, projectId };
 }
 
-/** `orca worktree show --json` の出力のうち、scripts/orca-start-issue.ts が読む項目だけを持つもの。 */
-function worktree(agent: unknown, projectId: unknown = "github:o/r") {
-  return JSON.stringify({ ok: true, result: { worktree: { createdWithAgent: agent, projectId } } });
+/** `orca reference list --json` の出力。既定では、Claude Code を選んで作ったワークスペースにする。 */
+function refs(items: { provider: string; type: string; url?: string; number?: unknown }[], wt: unknown = worktree("claude")) {
+  return JSON.stringify({ ok: true, result: { worktree: wt, references: items } });
 }
+
+const ISSUE_REF = { provider: "github", type: "issue", url: ISSUE_URL };
 
 const PROMPT = `${ISSUE_URL} に着手して下さい。Orca が作った今のブランチで作業し、別のブランチを作らないで下さい。`;
 
@@ -107,8 +109,7 @@ function run(fx: Workspace, env: NodeJS.ProcessEnv = {}) {
       ORCA_WORKTREE_PATH: fx.ws,
       ORCA_CLI_COMMAND: join(fx.bin, "orca"),
       FAKE_LOG: fx.log,
-      FAKE_REFS: refs([{ provider: "github", type: "issue", url: ISSUE_URL }]),
-      FAKE_WORKTREE: worktree("claude"),
+      FAKE_REFS: refs([ISSUE_REF]),
       ...env,
     },
   });
@@ -129,7 +130,7 @@ test("依存を入れ、紐付いた Issue をタブで開き、選んだエー�
 
 test("Codex を選んで作れば、Codex を同じ指示で起動する", () => {
   const fx = makeWorkspace();
-  const res = run(fx, { FAKE_WORKTREE: worktree("codex") });
+  const res = run(fx, { FAKE_REFS: refs([ISSUE_REF], worktree("codex")) });
   assert.equal(res.status, 0, res.out);
   assert.ok(launched(res.calls, fx, "codex"), res.calls);
 });
@@ -151,40 +152,46 @@ test.each([0, -1, 1.5, "abc", "", "012"])(
     const fx = makeWorkspace();
     const res = run(fx, { FAKE_REFS: refs([{ provider: "github", type: "issue", number }]) });
     assert.equal(res.status, 0, res.out);
-    assert.doesNotMatch(res.calls, /tab create|worktree show|agent launch/);
+    assert.doesNotMatch(res.calls, /tab create|agent launch/);
   },
 );
 
-test.each([
-  ["ワークスペースのリポジトリが分からない", { FAKE_WORKTREE: worktree("claude", null) }],
-  ["ワークスペースのリポジトリが GitHub の形でない", { FAKE_WORKTREE: worktree("claude", "github:o/r/x") }],
-  ["ワークスペースの情報を取得できない", { FAKE_WORKTREE_RC: "1" }],
-])("Issue の番号だけが返され、%s なら、警告を出し、タブを開かずエージェントも起動せずに 0 で終わる", (_name, env) => {
+test("Issue の URL が GitHub の Issue のページでなければ、番号があっても URL を組み立てず、タブを開かずエージェントも起動しない", () => {
   const fx = makeWorkspace();
-  const res = run(fx, { FAKE_REFS: refs([{ provider: "github", type: "issue", number: 12 }]), ...env });
+  const res = run(fx, {
+    FAKE_REFS: refs([{ provider: "github", type: "issue", url: "https://ghe.example.com/x/y/issues/12", number: 12 }]),
+  });
+  assert.equal(res.status, 0, res.out);
+  assert.doesNotMatch(res.calls, /tab create|agent launch/);
+});
+
+test.each([
+  ["ワークスペースのリポジトリが分からない", worktree("claude", null)],
+  ["ワークスペースのリポジトリが GitHub の形でない", worktree("claude", "github:o/r/x")],
+  ["ワークスペースの情報が無い", null],
+])("Issue の番号だけが返され、%s なら、警告を出し、タブを開かずエージェントも起動せずに 0 で終わる", (_name, wt) => {
+  const fx = makeWorkspace();
+  const res = run(fx, { FAKE_REFS: refs([{ provider: "github", type: "issue", number: 12 }], wt) });
   assert.equal(res.status, 0, res.out);
   assert.match(res.stderr, /警告/);
   assert.doesNotMatch(res.calls, /tab create|agent launch/);
 });
 
 test.each([
-  ["エージェントが選ばれていない（null）", { FAKE_WORKTREE: worktree(null) }],
-  ["エージェントが空の文字列", { FAKE_WORKTREE: worktree("") }],
-])("%s なら、タブは開き、警告を出さず、エージェントを起動せずに 0 で終わる", (_name, env) => {
+  ["エージェントが選ばれていない（null）", worktree(null)],
+  ["エージェントが空の文字列", worktree("")],
+])("%s なら、タブは開き、警告を出さず、エージェントを起動せずに 0 で終わる", (_name, wt) => {
   const fx = makeWorkspace();
-  const res = run(fx, env);
+  const res = run(fx, { FAKE_REFS: refs([ISSUE_REF], wt) });
   assert.equal(res.status, 0, res.out);
   assert.ok(tabCreated(res.calls, fx), res.calls);
   assert.doesNotMatch(res.calls, /agent launch/);
   assert.doesNotMatch(res.stderr, /警告/);
 });
 
-test.each([
-  ["worktree show が失敗する", { FAKE_WORKTREE_RC: "1" }],
-  ["worktree show の出力を JSON として読めない", { FAKE_WORKTREE: "not json" }],
-])("%s なら、URL がある Issue のタブは開き、警告を出し、エージェントを起動せずに 0 で終わる", (_name, env) => {
+test("ワークスペースの情報が無ければ、URL がある Issue のタブは開き、警告を出し、エージェントを起動せずに 0 で終わる", () => {
   const fx = makeWorkspace();
-  const res = run(fx, env);
+  const res = run(fx, { FAKE_REFS: refs([ISSUE_REF], null) });
   assert.equal(res.status, 0, res.out);
   assert.ok(tabCreated(res.calls, fx), res.calls);
   assert.doesNotMatch(res.calls, /agent launch/);
@@ -212,6 +219,17 @@ test("エージェントの起動が上限の時間に終わらなければ、�
   const res = run(fx, { FAKE_LAUNCH_SLEEP: "2", ORCA_SETUP_LAUNCH_TIMEOUT_MS: "500" });
   assert.equal(res.status, 0, res.out);
   assert.match(res.stderr, /秒待っても終わらない/);
+  assert.match(res.stderr, /起動したかどうかは分からない/);
+  assert.ok(res.stderr.includes(PROMPT), res.stderr);
+});
+
+test("ワークスペースに scripts/orca-start-issue.ts が無くても、警告を出して 0 で終わる", () => {
+  const fx = makeWorkspace();
+  rmSync(join(fx.ws, "scripts", "orca-start-issue.ts"));
+  const res = run(fx);
+  assert.equal(res.status, 0, res.out);
+  assert.match(res.stderr, /警告: scripts\/orca-start-issue\.ts が失敗した/);
+  assert.doesNotMatch(res.calls, /tab create|agent launch/);
 });
 
 test("GitHub の Issue が無く PR だけが紐付いていれば、タブを開かずエージェントも起動しない", () => {

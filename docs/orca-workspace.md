@@ -58,15 +58,17 @@ Orca が作ったワークスペースで、primary checkout の `scripts/orca-s
    ワークスペースのものを読むなら、ブランチで `orca.yaml` を書き換えてこの確認を外せるので、信頼できない PR のワークスペースは Orca で作らない。
 2. `mise trust`・`mise install`・`pnpm install --frozen-lockfile` を実行する（`pnpm install` が lefthook の git フックも有効にする）。
 3. ワークスペースに紐付いた GitHub の Issue を `orca reference list` で調べ、`orca tab create` で内蔵ブラウザのタブに開く（`scripts/orca-start-issue.ts`。4 も同じ）。
-   Orca は Issue の番号だけを返し、URL を返さないことがあるので、そのときは番号を、ワークスペースのリポジトリ（`orca worktree show` の `projectId`）の Issue とみなして URL を組み立てる。
-4. 作成の画面で選んだエージェント（`orca worktree show` の `createdWithAgent`）を、`orca agent launch --agent <エージェント> --prompt "<指示>"` で起動する。
+   Orca は Issue の番号だけを返し、URL を返さないことがあるので、そのときは番号を、ワークスペースのリポジトリ（`orca reference list` が一緒に返す `worktree` の `projectId`）の Issue とみなして URL を組み立てる。
+4. 作成の画面で選んだエージェント（同じく `worktree` の `createdWithAgent`）を、`orca agent launch --agent <エージェント> --prompt "<指示>"` で起動する。
    指示は「`<Issue の URL>` に着手して下さい。Orca が作った今のブランチで作業し、別のブランチを作らないで下さい。」で、どのエージェントでも通じる、ふつうの文にしている。
    `--surface` を付けないので、Chat と CLI のどちらで起動するかは、Orca の設定に従う。
    `orca agent launch` がセットアップの終わりを待ってセットアップが止まらないように、60 秒の上限を置く。
 
 1 か 2 が失敗すると、セットアップは失敗し、エージェントは起動しない。
 3 と 4 は作業の補助なので、紐付きを取得できないとき・タブを開けないとき・エージェントを起動できないとき（上限に達したときも）は、警告を出してセットアップを終える。
-起動できなかったときは、警告に出た指示を、エージェントが起動していないことを確かめてから手で送る。
+`scripts/orca-start-issue.ts` はワークスペースのものを動かすので、それが無いとき（primary checkout と版がずれたときなど）や異常終了したときも、警告を出してセットアップを終える。
+起動できなかったときと上限に達したとき（Orca が起動を受け付けた後かもしれない）は、警告に出た指示を、エージェントが起動していないことを確かめてから手で送る。
+Orca が返した Issue の URL が GitHub の Issue のページでなければ、番号があっても URL を組み立てず、その紐付きを使わない（別のリポジトリの Issue かもしれないため）。
 Issue が紐付いていないときと、作成の画面でエージェントを選ばなかったときは、エージェントを起動しない。
 
 Issue の一覧から作ると、作成の画面で選んだエージェントのチャットも開くが、その入力欄には Issue の URL が入っているだけで、送られない。
