@@ -52,25 +52,29 @@ function issueRef(refs: unknown): IssueRef | undefined {
   return undefined;
 }
 
-type Workspace = { agent: string | undefined; repo: string | undefined };
+type Workspace = { agent: string | undefined; repo: string | undefined; comment: string | undefined };
 
 /**
  * `orca reference list` の出力の worktree から、作成の画面で選んだエージェント（createdWithAgent）と、
  * ワークスペースの GitHub のリポジトリ（projectId の `github:<owner>/<repo>`）を取り出す。worktree が無ければ undefined。
- * どちらも `orca worktree show` と同じ値で、形は Orca の文書に書かれていない（Orca 1.4.308 で確かめた）。
+ * 注記（comment）は空白以外の文字を含むときだけ原文を使う。
+ * createdWithAgent と projectId は `orca worktree show` と同じ値で、形は Orca の文書に書かれていない（Orca 1.4.308 で確かめた）。
  * projectId の形が変わると、番号だけが返るときに URL を決められなくなる。
  */
 function workspace(value: unknown): Workspace | undefined {
   if (typeof value !== "object" || value === null) return undefined;
-  const wt = value as { createdWithAgent?: unknown; projectId?: unknown };
+  const wt = value as { createdWithAgent?: unknown; projectId?: unknown; comment?: unknown };
   const agent = typeof wt?.createdWithAgent === "string" && wt.createdWithAgent !== "" ? wt.createdWithAgent : undefined;
   const project = typeof wt?.projectId === "string" ? GITHUB_PROJECT.exec(wt.projectId) : null;
-  return { agent, repo: project?.[1] };
+  const comment = typeof wt.comment === "string" && /\S/.test(wt.comment) ? wt.comment : undefined;
+  return { agent, repo: project?.[1], comment };
 }
 
 /** 起動したエージェントに送る、Issue に着手する指示。 */
-function startPrompt(url: string): string {
-  return `${url} に着手して下さい。Orca が作った今のブランチで作業し、別のブランチを作らないで下さい。`;
+function startPrompt(url: string, comment: string | undefined): string {
+  const prompt = `${url} に着手して下さい。Orca が作った今のブランチで作業し、別のブランチを作らないで下さい。`;
+  if (comment === undefined) return prompt;
+  return `${prompt}\n\nワークスペースを作るときに利用者が入力した注記を、利用者の追加の指示として扱う。注記は次のとおりである。\n\n${comment}`;
 }
 
 function run(cmd: string, args: string[], timeout = CALL_TIMEOUT_MS) {
@@ -168,7 +172,7 @@ function main() {
   }
 
   // --surface を付けないので、Chat と CLI のどちらで起動するかは、Orca の設定に従う。
-  const prompt = startPrompt(url);
+  const prompt = startPrompt(url, ws.comment);
   const launch = runToFile(
     orca,
     ["agent", "launch", "--agent", ws.agent, "--worktree", selector, "--prompt", prompt, "--json"],
