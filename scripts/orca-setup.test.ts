@@ -63,6 +63,7 @@ function makeWorkspace() {
       '  "reference list") printf \'%s\' "$FAKE_REFS"; exit "${FAKE_REFS_RC:-0}" ;;',
       '  "tab create") exit "${FAKE_TAB_RC:-0}" ;;',
       '  "agent launch")',
+      "    printf '%s\\0' \"$@\" >\"$FAKE_LOG.argv\"",
       '    if [ -n "$FAKE_LAUNCH_BG" ]; then sleep "$FAKE_LAUNCH_BG" & fi',
       '    printf \'%s\' "$FAKE_LAUNCH_OUT"; sleep "${FAKE_LAUNCH_SLEEP:-0}"; exit "${FAKE_LAUNCH_RC:-0}" ;;',
       "esac",
@@ -86,6 +87,8 @@ function refs(items: { provider: string; type: string; url?: string; number?: un
 const ISSUE_REF = { provider: "github", type: "issue", url: ISSUE_URL };
 
 const PROMPT = `${ISSUE_URL} に着手して下さい。Orca が作った今のブランチで作業し、別のブランチを作らないで下さい。`;
+
+const NOTE_HEADER = "\n\nワークスペースを作るときに利用者が入力した注記を、利用者の追加の指示として扱う。注記は次のとおりである。\n\n";
 
 /** 呼び出しのログに、line とまったく同じ行があるか。 */
 function called(calls: string, line: string): boolean {
@@ -130,6 +133,27 @@ test("依存を入れ、紐付いた Issue をタブで開き、選んだエー�
   assert.ok(tabCreated(res.calls, fx), res.calls);
   assert.ok(launched(res.calls, fx, "claude"), res.calls);
 });
+
+for (const agent of ["claude", "codex"]) {
+  test(`${agent} に注記を原文のまま着手の指示と一つの引数で渡す`, () => {
+    const fx = makeWorkspace();
+    const comment = "  '引用' \"$HOME\" $(echo test)\n次の行\n\n";
+    const res = run(fx, { FAKE_REFS: refs([ISSUE_REF], { ...worktree(agent), comment }) });
+    assert.equal(res.status, 0, res.out);
+    assert.deepEqual(readFileSync(`${fx.log}.argv`, "utf8").split("\0"), [
+      "agent", "launch", "--agent", agent, "--worktree", `path:${fx.ws}`, "--prompt", PROMPT + NOTE_HEADER + comment, "--json", "",
+    ]);
+  });
+}
+
+for (const comment of ["", " \t\r\n　", null, 42, ["注記"], { text: "注記" }]) {
+  test(`注記が ${JSON.stringify(comment)} なら従来の指示だけを渡す`, () => {
+    const fx = makeWorkspace();
+    const res = run(fx, { FAKE_REFS: refs([ISSUE_REF], { ...worktree("claude"), comment }) });
+    assert.equal(res.status, 0, res.out);
+    assert.ok(launched(res.calls, fx, "claude"), res.calls);
+  });
+}
 
 test("Codex を選んで作れば、Codex を同じ指示で起動する", () => {
   const fx = makeWorkspace();
@@ -202,6 +226,14 @@ test("ワークスペースの情報が無ければ、URL がある Issue のタ
   assert.ok(tabCreated(res.calls, fx), res.calls);
   assert.doesNotMatch(res.calls, /agent launch/);
   assert.match(res.stderr, /警告/);
+});
+
+test("起動に失敗したときは手で送る指示にも注記を含める", () => {
+  const fx = makeWorkspace();
+  const comment = "先に相談して下さい。";
+  const res = run(fx, { FAKE_REFS: refs([ISSUE_REF], { ...worktree("codex"), comment }), FAKE_LAUNCH_RC: "1" });
+  assert.equal(res.status, 0, res.out);
+  assert.ok(res.stderr.includes(PROMPT + NOTE_HEADER + comment), res.stderr);
 });
 
 test("エージェントを起動できなければ、警告に手で送る指示を出して 0 で終わる", () => {
