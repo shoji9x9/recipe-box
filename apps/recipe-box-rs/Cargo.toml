@@ -6,8 +6,9 @@ license = "MIT"
 publish = false
 
 [lib]
-# cdylib: Workers が読み込む wasm を作る。rlib: テストからこのクレートを使えるようにする。
-crate-type = ["cdylib", "rlib"]
+# cdylib: Workers が読み込む wasm を作る。
+# 単体テスト（#[cfg(test)]）は rlib が無くても動く。doctest・tests/ の結合テスト・ほかのクレートからの利用を足すなら rlib も要る。
+crate-type = ["cdylib"]
 
 [dependencies]
 askama = "0.16.1"

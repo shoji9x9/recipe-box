@@ -5,7 +5,7 @@
 use std::fmt::Write as _;
 
 /// ID の文字数。
-pub const LEN: usize = 32;
+const LEN: usize = 32;
 
 /// 16 バイトの乱数を、16 進数の小文字 32 文字にする。
 pub fn hex_from_bytes(bytes: [u8; 16]) -> String {
