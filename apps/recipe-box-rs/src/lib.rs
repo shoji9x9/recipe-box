@@ -51,7 +51,7 @@ pub fn router<B: Backend>(backend: B) -> Router {
             )),
         )
         .merge(recipe_routes(backend.clone()))
-        // 本文の大きさの上限。超えると、本文を読む前に 413 になる。
+        // 本文の大きさの上限。読みながら数え、超えたら 413 にする（Content-Length の無い本文も止める）。
         .layer(DefaultBodyLimit::max(recipe::MAX_BODY_BYTES))
         // 写真の API は本文の上限が違うので、上の上限の外に置く。
         .merge(photo_routes(backend.clone()))
