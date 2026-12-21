@@ -138,7 +138,8 @@ README.md には概要と使い方だけを書き、詳細は `docs/` に置く�
     - スキルの「Alternative flow」（`legacy-scan` で古い書き方を探し、書き換える手順）は使わない。`legacy-scan` は `scripts/mwg.sh` が断る。
       ほかの方法（パッケージの `legacy-scan.mjs` を直接動かすことなど）で動かさず、古い書き方を見直したいときは、対象の機能ごとに `search` と `retrieve` で指針を引く。
     - Origin Trial（ブラウザの試験中の機能）に頼る指針は、`retrieve` が断り、`npx ... set-allow-origin-trials` を実行するよう案内する。案内に従わず、その指針は使わない（利用者にも実行を勧めない）。
-    - この 3 つは、パッケージに入ったデータで動き、外部と通信しない。
+    - volatile features（1 種類のブラウザエンジンにしか無く、まだ変わりうる機能）に頼る指針も、`retrieve` が断って `npx ... set-allow-volatile-features` を案内するが、同じように使わない（利用者にも実行を勧めない）。解禁の設定（`.mwgrc`）も書かない。
+    - `search`・`list`・`retrieve` は、パッケージに入ったデータで動き、外部と通信しない。
   - スキルの `guides/`（指針の写し）は、`.gitignore` で commit しない。ツールはパッケージ（`node_modules`）の中の指針を読み、スキルの写しは使わないため。
   - `SKILL.md` の、使った指針を応答の要約に書く手順（Step 3 の「Attribution」）は、利用者への応答に書く。commit message・PR・コードのコメントには書かない。
   - 上げるときは、スキルの commit と `package.json` の `modern-web-guidance` を同じ版にそろえる（`SKILL.md` の `--skill-version` と、パッケージの `skills/modern-web-guidance/skill-version.txt` が同じになる版）。
