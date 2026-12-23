@@ -10,6 +10,8 @@ preview_urls = false
 # worker-build は mise で入れる（版は mise.toml で固定する）。
 # htmx は pnpm で版を固定して入れ（package.json）、ここで静的アセットの置き場にコピーする。
 command = "worker-build --release && mkdir -p public/assets && cp ../../node_modules/htmx.org/dist/htmx.min.js public/assets/htmx.min.js"
+# wrangler dev が、変わったらビルドし直すディレクトリ。既定は src だけなので、アプリが使うクレートも足す。
+watch_dir = ["src", "../../crates/redact/src"]
 
 # 画面が使う静的なファイル（CSS・htmx）。Worker を起動せずに配られるので、Worker のリクエストの数に入らない。
 # パスがファイルに当たらないリクエストだけを Worker が受け取る。

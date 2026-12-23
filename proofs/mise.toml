@@ -1,0 +1,46 @@
+# 証明にだけ使うツール（proofs/redact/README.md）。
+# Lean は 3 GB を超えるので、ルートの mise.toml には足さず、証明をする人と CI の job だけが入れる。
+# [settings] の値（7 日の待ち・lockfile）と Rust は、ルートの mise.toml のものが使われる。
+[tools]
+# redact/lean/lean-toolchain（エディターが読む）と同じ版にする（違えば mise run lint が失敗する）。
+lean = "4.37.0"
+# crates/redact/Cargo.toml の vstd と一緒に上げる（合っていなければ mise run lint が失敗する）。この版は Rust 1.100.1 だけで動く。
+# bin_path は Linux（x64）のもの。ほかの OS では、ディレクトリの名前が違うので動かない。
+"github:verus-lang/verus" = { version = "0.2026.12.13.c2ee748", version_prefix = "release/", bin_path = "verus-x86-linux" }
+
+[tasks.lean]
+description = "Lean の証明を確かめ、差分テストに使う実行ファイルを作る"
+dir = "redact/lean"
+run = [
+  # 確認をゆるめる書き方が無いこと。set_option は警告をエラーにする設定を打ち消せる。implemented_by と extern は、
+  # 証明したものと違うコードを差分テストの実行ファイルに使わせる。
+  "! grep -rnE 'set_option|implemented_by|extern|unsafe' --include='*.lean' --exclude-dir=.lake .",
+  "lake build",
+]
+
+[tasks.diff]
+description = "Lean のモデルと Rust の redact に同じ入力を渡し、結果が同じかを確かめる"
+depends = ["lean"]
+dir = ".."
+run = "cargo test --package redact --test lean_model --locked -- --include-ignored"
+
+[tasks.verus]
+description = "Rust の redact（crates/redact）を Verus で証明する"
+dir = "../crates/redact"
+# focus は、依存（vstd）の証明をやり直さず、このクレートだけを確かめる。
+# lint は mise run lint が確かめる。ここで外すのは、Verus が証明のために作る unsafe のコードが、unsafe_code = "forbid" に当たるため。
+# --check-toolchain は、vstd がこの Verus に対応する版かを確かめる。
+# --no-cheating は、証明を飛ばす書き方（assume・admit・external_body・assume_specification など）を禁じる。
+run = [
+  # この設定が無いと、Verus は何も証明せずに成功で終わる。
+  "grep -qx 'verify = true' Cargo.toml",
+  # 証明のときと本番のビルドで、違うコードを使わないこと。証明は Linux 向け、本番は wasm 向けなので、target_arch などの条件でも
+  # 食い違う。そのため、cfg はテストのモジュールの cfg(test) だけを認める。
+  "! grep -rnP 'cfg(?!\\(test\\))' src",
+  "cargo verus focus --locked --check-toolchain -- --no-cheating --cap-lints=allow",
+]
+
+[tasks.check]
+description = "証明と差分テストをすべて実行する（ルートの mise run proofs から呼ぶ）"
+# lean は diff が呼ぶ。
+depends = ["diff", "verus"]

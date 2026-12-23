@@ -1,0 +1,19 @@
+[package]
+name = "redact"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+# Verus の注釈を読むためのライブラリ。証明に使う Verus（proofs/mise.toml）の Release に入っている版に固定し、一緒に上げる
+# （合っていなければ mise run lint が失敗する。docs/development.md）。
+vstd = { version = "=0.0.0-2026-12-13-1030", default-features = false, features = [
+  "alloc",
+] }
+
+[package.metadata.verus]
+verify = true
+
+[lints]
+workspace = true

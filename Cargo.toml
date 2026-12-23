@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["apps/recipe-box-rs"]
+members = ["apps/recipe-box-rs", "crates/redact"]
 
 # Workers へ送る wasm を小さくする。
 # strip は使わない。strip = true は、wasm-bindgen が Wasm の機能を調べる target_features の節まで消し、

@@ -39,6 +39,7 @@
           <li class="toc-3"><a href="#リクエストの流れ">リクエストの流れ</a></li>
           <li class="toc-3"><a href="#javascript-が動かなくても使える作り">JavaScript が動かなくても使える作り</a></li>
           <li class="toc-3"><a href="#テストの仕組み">テストの仕組み</a></li>
+          <li class="toc-3"><a href="#形式手法による証明">形式手法による証明</a></li>
           <li class="toc-2"><a href="#特徴的な機能">特徴的な機能</a></li>
           <li class="toc-3"><a href="#ワークスペースによるデータの分離">ワークスペースによるデータの分離</a></li>
           <li class="toc-3"><a href="#費用の対策">費用の対策</a></li>
@@ -582,6 +583,11 @@ async fn create_workspace_returns_new_id() {
 <td><code>mise run test</code></td>
 </tr>
 <tr>
+<td>証明（<a href="https://github.com/shoji9x9/recipe-box/blob/main/proofs/redact/README.md">proofs/redact/</a>）</td>
+<td>ログに出す前に ID を伏せる処理が、どんな文字列でも正しく動くこと。Verus で本番の Rust のコードを、Lean でその写しを証明し、写しと本番が同じ結果を返すかも比べる</td>
+<td><code>mise run proofs</code>（CI でも動く）</td>
+</tr>
+<tr>
 <td>スモークテスト（<a href="https://github.com/shoji9x9/recipe-box/blob/main/scripts/smoke-test.ts">scripts/smoke-test.ts</a>）</td>
 <td>ローカルの Worker に API を呼び、本物に近い D1・R2・Rate Limiting を通して確かめる</td>
 <td><code>mise run smoke</code>（CI でも動く）</td>
@@ -590,6 +596,28 @@ async fn create_workspace_returns_new_id() {
 </table>
 </div>
 <p>スモークテストの確かめのうち、API だけを使うものは、リライトの後の新しいアプリにも、そのまま当てられます。画面と静的アセットの確かめは今の作りに頼るので、新しいアプリには <code>API_ONLY=1</code> を付けて外します（<a href="https://github.com/shoji9x9/recipe-box/blob/main/docs/development.md#%E3%83%86%E3%82%B9%E3%83%88">docs/development.md の「テスト」</a>）。</p>
+<h3 id="形式手法による証明">形式手法による証明</h3>
+<p>テストは、選んだ入力についてだけ確かめます。形式手法は、プログラムが仕様を満たすことを、<strong>すべての入力について</strong>数学の証明で確かめます。
+このアプリでは、ログに出す前に ID を伏せる処理（<code>redact</code>）だけを証明しています。選んだいちばんの理由は、形式手法を初めて学ぶのに、ちょうどよい大きさだったことです。文字列を受け取って返すだけの短い関数で、仕様も 3 つの文で書けます。ワークスペースの ID は持ち主の証で、ログに漏れると困るので、証明する意味もあります。</p>
+<p><a href="/assets/guide/proofs.svg"><img src="/assets/guide/proofs.svg" alt="ID を伏せる処理の証明の全体。仕様（32 文字以上続く ID の文字を残さない・それが無ければ何も変えない・ID だけを *** にしほかは変えない）を、Verus は本番の Rust の redact について、Lean は手で写したモデルについて証明する。モデルと本番の redact が同じ動きをするかは、差分テストで比べる（差分テストは、仕様を満たすかは確かめない）。本番の redact は、ビルドで注釈が消えて Worker に入る"></a></p>
+<ul>
+<li><strong>Verus</strong>: Rust のコードに、守る約束を注釈として書き足します。本番のコードそのものを証明するので、写し間違いがありません。</li>
+<li><strong>Lean</strong>: 証明もできるプログラミング言語です。Rust を読めないので、同じ処理を Lean で書き直したもの（モデル）を証明します。</li>
+<li><strong>差分テスト</strong>: Lean のモデルと本番の Rust の両方に同じ入力を渡し、結果が同じかを比べます。入力は、境目の長さの文字列と、乱数で作った多数の文字列です。
+確かめるのは <strong>2 つが同じ動きをすること</strong>だけです。2 つが同じように間違っていれば、差は出ません。</li>
+</ul>
+<p>図の実線の矢印は証明（とビルド）、両向きの破線は差分テストです。Lean の側は「モデルは仕様を満たす（証明）」と「本番はモデルと同じ動きをする（差分テスト）」の 2 つを合わせて、本番も仕様を満たすだろうと考えます。差分テストは試した入力でしか確かめていないので、本番を直接証明する Verus より弱い保証です。</p>
+<p>図の 2 つの証明と差分テストは、CI の Proofs が PR ごとに確かめます。
+<code>redact</code> を保証するだけなら Verus で足ります。Lean は、証明を自分で組み立てることを学ぶために併用しています（<a href="https://github.com/shoji9x9/recipe-box/blob/main/docs/architecture.md#%E8%A8%BC%E6%98%8E%E3%81%AE%E9%81%93%E5%85%B7%E3%82%92%E9%81%B8%E3%82%93%E3%81%A0%E7%90%86%E7%94%B1">docs/architecture.md の「証明の道具を選んだ理由」</a>）。</p>
+<p>次は、証明した約束です。<code>ensures</code> は「戻り値 <code>r</code> について必ず成り立つこと」で、ビルドすると消えます。</p>
+<p class="cite"><a href="https://github.com/shoji9x9/recipe-box/blob/main/crates/redact/src/lib.rs">crates/redact/src/lib.rs</a> から:</p>
+<pre class="scroll" tabindex="0" role="region" aria-label="コード（横に動かせる）"><code class="language-rust">pub fn redact(text: &amp;str) -&gt; (r: String)
+    ensures
+        r@ == redacted(text@),                      // 性質 3
+        no_long_run(r@),                            // 性質 1
+        no_long_run(text@) ==&gt; r@ == text@,         // 性質 2
+</code></pre>
+<p>証明した性質・動かし方・証明が前提にしていることは、<a href="https://github.com/shoji9x9/recipe-box/blob/main/proofs/redact/README.md">proofs/redact/README.md</a> にあります。</p>
 <h2 id="特徴的な機能">特徴的な機能</h2>
 <h3 id="ワークスペースによるデータの分離">ワークスペースによるデータの分離</h3>
 <p>ログインの代わりに、推測できない ID でデータを分けます（<a href="https://github.com/shoji9x9/recipe-box/blob/main/docs/spec.md#%E3%83%AF%E3%83%BC%E3%82%AF%E3%82%B9%E3%83%9A%E3%83%BC%E3%82%B9%E3%81%AB%E3%82%88%E3%82%8B%E3%83%87%E3%83%BC%E3%82%BF%E3%81%AE%E5%88%86%E9%9B%A2">docs/spec.md の「ワークスペースによるデータの分離」</a>）。</p>

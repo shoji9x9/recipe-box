@@ -38,8 +38,11 @@ jobs:
         id: detect
         run: |
           # minimum_release_age により、公開から 7 日たっていない版は候補に出ない。
-          report="$(mise outdated --bump --json)"
-          printf '%s' "${report:-{\}}" >/tmp/outdated.json
+          # proofs/ で調べると、ルートの mise.toml と proofs/mise.toml の両方のツールが出る。
+          report="$(mise -C proofs outdated --bump --json)"
+          # 証明のツールは大きいので入れていない。入れていないツールは最新でも出るので、上げる先が無ければ除く。
+          printf '%s' "${report:-{\}}" |
+            jq 'with_entries(select(.value.current != null or .value.bump != null) | .value.current //= .value.requested)' >/tmp/outdated.json
           count="$(jq 'length' /tmp/outdated.json)"
           echo "count=$count" >>"$GITHUB_OUTPUT"
           {
@@ -50,6 +53,7 @@ jobs:
             jq -r 'to_entries[] | "| \(.key) | \(.value.current) | \(.value.bump // .value.latest) |"' /tmp/outdated.json
             echo
             echo "上げるときは \`mise upgrade <ツール> --bump\` と \`mise lock\` を実行し、PR を作る。"
+            echo "lean と verus は \`proofs/mise.toml\` にあり、一緒に上げるものがある（docs/development.md の「放っておくと古くなるもの」）。"
           } >/tmp/issue-body.md
       - name: Update tracking issue
         env:

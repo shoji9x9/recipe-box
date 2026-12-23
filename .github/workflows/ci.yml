@@ -1,6 +1,6 @@
 name: CI
 
-# PR ごとに、整形・静的解析・依存の検査・テスト・ビルドと動作確認・秘密情報の検査を行う。
+# PR ごとに、整形・静的解析・依存の検査・テスト・redact の証明・ビルドと動作確認・秘密情報の検査を行う。
 # PR のタイトルの検査は、タイトルを直したときにも動かすため pr-title.yml に分けている。
 # main への変更は PR を通すことをブランチルールで必須にしているので、main への push では実行しない。
 on:
@@ -35,7 +35,8 @@ jobs:
       - name: Check mise.lock is up to date
         run: |
           mise lock
-          git diff --exit-code -- mise.lock
+          mise -C proofs lock
+          git diff --exit-code -- mise.lock proofs/mise.lock
       - name: Install Node packages
         run: pnpm install --frozen-lockfile
       - name: Lint
@@ -81,6 +82,29 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Test
         run: mise run test
+
+  # redact の証明（Lean と Verus）と、Lean のモデルとの差分テスト（proofs/redact/README.md）。
+  proofs:
+    name: Proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read # コードを読む
+    env:
+      # mise run が、下の install_args に書いていないツールまで入れないようにする。
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # 証明に要るツールだけを入れる。Lean は数 GB あり、キャッシュに置くとほかの job のキャッシュを追い出すので、毎回入れる。
+      - uses: jdx/mise-action@v5.6.0
+        with:
+          cache: false
+          working_directory: proofs
+          install_args: rust lean github:verus-lang/verus
+      - name: Check proofs
+        run: mise run proofs
 
   build:
     name: Build and smoke test

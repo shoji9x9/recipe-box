@@ -85,6 +85,7 @@ Dependabot の更新のうち自動でマージされたもの（`dependabot-aut
 | 写真の保管先 | Cloudflare R2 |
 | デプロイと開発用のサーバー | wrangler |
 | テスト | Rust は `cargo test`。JavaScript（画面と Node のスクリプト）は [vitest](https://vitest.dev/) で、テストは TypeScript で書く。画面は [happy-dom](https://github.com/capricorn86/happy-dom)（ブラウザの代わりの DOM）で動かす。テストの仕組みを 1 つにそろえるため、Node に入っている `node --test` は使わない |
+| 証明 | ログに出す前に ID を伏せる `redact` だけを、[Verus](https://github.com/verus-lang/verus) と [Lean](https://lean-lang.org/) で証明する（[proofs/redact/README.md](../proofs/redact/README.md)。選んだ理由は下の「証明の道具を選んだ理由」） |
 | リンターとフォーマッター | clippy・rustfmt・taplo（TOML）・rumdl（Markdown）・TypeScript の型の確認（`tsc --noEmit`） |
 | ツールの版の管理 | [mise](https://mise.jdx.dev/) |
 | Node のパッケージマネージャー | pnpm |
@@ -94,3 +95,34 @@ Dependabot の更新のうち自動でマージされたもの（`dependabot-aut
 削除の確認に使う Invoker Commands（docs/spec.md）に対応していないブラウザでも、画面の JavaScript（`public/assets/page.js`）が同じダイアログを開くので、下限は変わらない。
 
 Cloudflare の新しい CLI の `cf` は 2026-09-28 に open beta になった。ただし公式ブログによると、Rust の Worker の開発とデプロイは wrangler に任せている。そのため wrangler を使う。リライト前の構成は wrangler で足りるので、`cf` に移すかは検討しない。
+
+### 証明の道具を選んだ理由
+
+対象は、ログに出す前に ID を伏せる `redact` である。選んだいちばんの理由は、形式手法を初めて学ぶのに、ちょうどよい大きさだったことである（文字列を受け取って返すだけの短い関数で、仕様がはっきりしている）。ワークスペースの ID は持ち主の証で、漏れると困るので、証明する意味もある（[Issue #128](https://github.com/shoji9x9/recipe-box/issues/128)）。
+
+| 道具 | 証明の対象 | 判断 |
+| --- | --- | --- |
+| [Verus](https://github.com/verus-lang/verus) | 本番の Rust のコードそのもの | 採用。写しが要らず、コードを変えて証明が壊れると CI が失敗する |
+| [Lean](https://lean-lang.org/)（単体） | Rust を手で写した Lean の関数 | 学習のために採用 |
+| [code-proof](https://github.com/facebookresearch/code-proof) の breeze | 同上 | 不採用。Issue では最初の候補だった。独自の小さな言語と証明のコマンドが中心で、エージェントが証明まで進めるので、Lean の学習になりにくい。扱う値が整数とその配列なので、文字列を扱う `redact` では置き換えが要る |
+| [pdd-kit](https://github.com/githubnext/pdd-kit) | Rust は Verus で本番のコード | 不採用。計画や CI まで含む仕組みで、関数 1 つには大きい |
+
+code-proof と pdd-kit は動かしておらず、文書と同梱の例を読んだ範囲の判断である。
+
+**Lean と Verus を併用するのは、学習のためである。** `redact` を保証するだけなら Verus で足り、Lean と差分テストは要らない。
+Lean を残すのは、次のことを学べるためである。
+
+- 証明を自分で 1 歩ずつ組み立てる（Verus は、多くを自動で解く）。
+- モデルと本番のコードのずれを、差分テストで見つける（証明の道具が本番の言語を読めないときの、一般的な方法である）。
+
+差分テスト（`crates/redact/tests/lean_model.rs`）は、乱数で作った入力で性質を確かめる、プロパティベースドテストの一種である。
+Rust では [proptest](https://github.com/proptest-rs/proptest) などの専用のライブラリを使うのが一般的だが、ここでは使わず、入力を作る部分を自分で書いている。
+
+- Lean の実行ファイルを 1 回だけ起動し、すべての入力をまとめて渡している。専用のライブラリは基本的に 1 件ずつ試すので、件数だけ起動するか、やり取りを作り直すことになる。
+- 専用のライブラリの利点は、失敗した入力を短く縮めて示すことだが、ここの入力は短いので、利点が小さい。失敗の再現は、乱数の種を固定してできるようにしている。
+- `redact` が仕様を満たすことは Verus が証明しているので、このテストの役目は、Lean のモデルと本番のずれを見つけることだけである。
+
+この判断は、このテストについてのものである。ほかのコードでプロパティベースドテストを書くときは、専用のライブラリを使うかを改めて決める。
+
+使い分けの目安は、Rust の関数には Verus、処理の順序などの設計には Lean である。
+Lean の保守が負担になったら、`proofs/redact/lean/` と `crates/redact/tests/lean_model.rs` を消してよい。`redact` の保証は弱まらない。

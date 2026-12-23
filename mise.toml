@@ -47,6 +47,8 @@ run = [
   { task = "typecheck" },
   # modern-web-guidance のスキルとパッケージの版がそろっているか（AGENTS.md の「スキル」）。
   "scripts/check-mwg-version.sh",
+  # 証明に使う Lean・Verus・vstd の版がそろっているか（proofs/mise.toml）。
+  "node scripts/check-proof-versions.ts",
   # アプリの解説（/about）が、元の文章と引用するファイルから作り直したものと同じか（mise run guide）。
   "node scripts/guide.ts --check",
 ]
@@ -64,7 +66,7 @@ description = "依存の脆弱性・ライセンス・取得元・署名を調�
 run = ["cargo deny --locked check", "pnpm audit signatures"]
 
 [tasks.test]
-description = "Rust のテストと、JavaScript の単体テスト（画面と Worker の JavaScript と、seed・pin・自動削除の確かめ（check-cleanup）・解説（guide）・アプリの規模（size）・modern-web-guidance・Orca のスクリプト）を実行する"
+description = "Rust のテストと、JavaScript の単体テスト（画面と Worker の JavaScript と、seed・pin・自動削除の確かめ（check-cleanup）・解説（guide）・アプリの規模（size）・証明の道具の版（proof-versions）・modern-web-guidance・Orca のスクリプト）を実行する"
 run = [
   "cargo test --workspace --locked",
   # 画面（apps/*/js-tests/）と Worker（apps/*/js-tests/worker/）とスクリプト（scripts/*.test.ts）。vitest.config.ts。
@@ -123,3 +125,7 @@ run = "pnpm exec wrangler dev"
 description = "Web の作り方の指針（modern-web-guidance）を引く。例: mise run mwg -- search \"<検索の語>\""
 # 固定した版を、利用統計を送らずに、読むだけのサブコマンドで使う（scripts/mwg.sh・AGENTS.md の「スキル」）。
 run = "scripts/mwg.sh"
+
+[tasks.proofs]
+description = "redact の証明（Lean と Verus）と、Lean のモデルとの差分テストを実行する（先に mise -C proofs install）"
+run = "mise -C proofs run check"
