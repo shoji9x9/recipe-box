@@ -210,8 +210,8 @@ importers:
         specifier: 15.1.0
         version: 15.1.0
       modern-web-guidance:
-        specifier: 1.0.4
-        version: 1.0.4
+        specifier: 1.0.5
+        version: 1.0.5
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -1423,8 +1423,8 @@ packages:
       kerberos:
         optional: true
 
-  modern-web-guidance@1.0.4:
-    resolution: {integrity: sha512-OudeK9K1TMmHc9v7eEwX7oULGeEzwQXry2JKNeLdqcLuWrqHCx5zyt+vTFX35PPBXsN4ym/45JQ+HWgdFiWSPA==}
+  modern-web-guidance@1.0.5:
+    resolution: {integrity: sha512-/v3qjzCq5qJJT2WfILhMpBGwmkcYTYPW7RiXvdasHzjaAOZyhzdy7aVUb3/PxL43AcT8VJEIDnG1WE6YSyxqfQ==}
     engines: {node: '>=22.0.0', vscode: ^1.90.0}
     hasBin: true
 
@@ -2683,7 +2683,7 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  modern-web-guidance@1.0.4: {}
+  modern-web-guidance@1.0.5: {}
 
   ms@2.1.3: {}
 
