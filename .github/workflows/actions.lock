@@ -5,27 +5,27 @@ version: 'v0.0.3'
 workflows:
     '.github/workflows/ci.yml':
         - 'actions/checkout@v7.0.1'
-        - 'jdx/mise-action@v5.6.0'
+        - 'jdx/mise-action@v5.6.2'
     '.github/workflows/claude-review.yml':
         - 'actions/checkout@v7.0.1'
         - 'anthropics/claude-code-action@v1.0.298'
     '.github/workflows/codeql.yml':
         - 'actions/checkout@v7.0.1'
-        - 'github/codeql-action@v4.39.6'
+        - 'github/codeql-action@v4.39.7'
     '.github/workflows/dependabot-automerge.yml':
         - 'dependabot/fetch-metadata@v3.1.0'
     '.github/workflows/deploy.yml':
         - 'actions/checkout@v7.0.1'
-        - 'jdx/mise-action@v5.6.0'
+        - 'jdx/mise-action@v5.6.2'
     '.github/workflows/outdated.yml':
         - 'actions/checkout@v7.0.1'
-        - 'jdx/mise-action@v5.6.0'
+        - 'jdx/mise-action@v5.6.2'
     '.github/workflows/pr-title.yml':
         - 'actions/checkout@v7.0.1'
-        - 'jdx/mise-action@v5.6.0'
+        - 'jdx/mise-action@v5.6.2'
     '.github/workflows/seed-demo.yml':
         - 'actions/checkout@v7.0.1'
-        - 'jdx/mise-action@v5.6.0'
+        - 'jdx/mise-action@v5.6.2'
 dependencies:
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'
@@ -44,14 +44,14 @@ dependencies:
         commit: 'sha1-25dd0e34f4fe68f24cc83900b1fe3fe149efef98'
         owner_id: 27347476
         repo_id: 371068214
-    'github/codeql-action@v4.39.6':
-        ref: 'v4.39.6'
-        commit: 'sha1-819595899d1cfe1cc8699600736abce75d59edb3'
+    'github/codeql-action@v4.39.7':
+        ref: 'v4.39.7'
+        commit: 'sha1-536ab0cf61cdc964bbc218ac93b5274e7c297b2c'
         owner_id: 9919
         repo_id: 259445878
-    'jdx/mise-action@v5.6.0':
-        ref: 'v5.6.0'
-        commit: 'sha1-138657d3802327733c2c415677eb495ff96a46ca'
+    'jdx/mise-action@v5.6.2':
+        ref: 'v5.6.2'
+        commit: 'sha1-409a78585f16b1cb5a75497118d8054c35839b01'
         owner_id: 216188
         repo_id: 738284564
     'oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6':
