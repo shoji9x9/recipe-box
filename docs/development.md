@@ -85,10 +85,10 @@ commit のときは、lefthook が整形・静的解析・gitleaks・commitlint 
 | パス | 内容 |
 | --- | --- |
 | `apps/recipe-box-rs/` | リライト前の Rust の Worker |
-| `crates/redact/` | ログに出す前に ID を伏せる `redact`。アプリが使う本番のコードで、Verus の証明の注釈を含む |
 | `apps/recipe-box-rs/migrations/` | D1 のマイグレーション（テーブルを作る・変える SQL） |
 | `apps/recipe-box-rs/public/` | Workers の静的アセット（CSS・画面の JavaScript・アイコン）。ここに置いたファイルは誰でも取れるので、テストなどを置かない |
 | `apps/recipe-box-rs/js-tests/` | 画面の JavaScript の単体テスト（上の「テスト」）。`worker/` の下は Worker の中で動く JavaScript（`src/*.js`）の単体テスト |
+| `crates/redact/` | ログに出す前に ID を伏せる `redact`。アプリが使う本番のコードで、Verus の証明の注釈を含む |
 | `scripts/seed.ts` | 共有のデモを入れ直す seed のスクリプト（`mise run seed`） |
 | `scripts/seed-lib.ts` | seed のうち、伏せ字とレシピの検証など外部に触れない部分。単体テストは `scripts/seed-lib.test.ts` |
 | `guide/` | アプリの解説（`/about/`）の元の文章（`about.md`）と図の元（`*.d2`。`_style.d2` は図に共通する設定） |
@@ -382,7 +382,7 @@ GitHub は、公開リポジトリで 60 日活動が無いと、schedule で動
 | mise の Rust・Node の版と、`worker-build`・`worker`（`=0.9.0`）の固定 | `outdated.yml` の Issue と Dependabot で上げる。`worker-build`（`mise.toml`）と `worker`（`apps/recipe-box-rs/Cargo.toml`）は同じ版にそろえて一緒に上げる |
 | CI の `runs-on: ubuntu-latest` | 指す Ubuntu の版は GitHub が変える。CI が急に落ちたら、まずランナーの版の変化を疑う |
 | 解説の「アプリの規模」の表 | commit のたびに数が変わるが、lint では確かめない。大きな機能を足したときや、利用者に求められたときに、`mise run size` と `mise run guide` で数え直す（上の「解説（/about）」） |
-| 証明の道具の版（`proofs/mise.toml` の Lean と Verus） | `outdated.yml` の Issue で気づく。Verus は、`crates/redact/Cargo.toml` の `vstd`（その Release の `source/vstd/Cargo.toml` に書かれた版。Dependabot の対象から外している）と、その Release の `rust-toolchain.toml` に書かれた版の Rust（ルートの `mise.toml`）を一緒に上げる。Lean は `proofs/redact/lean/lean-toolchain` も直す。Verus と `vstd`、Lean と `lean-toolchain` の食い違いは `mise run lint` が見つける（証明の job も、`vstd` の版を Verus が持つ対応表で確かめる）。Rust の食い違いは証明の job が見つける。上げたら `mise -C proofs lock` と `mise run proofs` を実行する |
+| 証明の道具の版（`proofs/mise.toml` の Lean と Verus） | `outdated.yml` の Issue で気づく。Verus は、`crates/redact/Cargo.toml` の `vstd`（その Release の `source/vstd/Cargo.toml` に書かれた版。Dependabot の対象から外している）と、その Release の `rust-toolchain.toml` に書かれた版の Rust（ルートの `mise.toml`）を一緒に上げる。Lean は `proofs/redact/lean/lean-toolchain` も直す。Verus と `vstd`、Lean と `lean-toolchain` の食い違いは `mise run lint` が見つける（証明の job も、`vstd` の版を Verus が持つ対応表で確かめる）。Rust の食い違いは証明の job が見つける。`vstd` を上げるときは、ビルドのときに動くコードも確かめ直す（docs/security.md の「サプライチェーン攻撃の対策」）。上げたら `mise -C proofs lock` と `mise run proofs` を実行する |
 | Cloudflare の Monitors（上の「失敗の通知」） | 設定が消えていないかを毎月見る（上の「毎月」）。beta が終わって dataset や列の名前が変われば、SQL を直し、この文書も直す |
 
 ## 使うのをやめるとき

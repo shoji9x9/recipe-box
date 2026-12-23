@@ -132,5 +132,11 @@ Worker の CPU 時間を抑えるため、ファイルの頭の部分（画像�
     急ぎで要るときは、理由を PR に書いたうえで、その 1 回だけ `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p <クレート> --precise <版>` で入れる（設定は消さない）。
 - 依存はすべて lockfile で固定する（`Cargo.lock`・`pnpm-lock.yaml`・`mise.lock`・`proofs/mise.lock`）。CI は lockfile と食い違うと失敗する。
   mise が `cargo install` で入れる worker-build は、配布元の `Cargo.lock` に従って `--locked` でビルドされる。ただし `cargo install` は Cargo の待ち日数の設定を使わないので、worker-build の版は公開から 7 日たったものを手で選ぶ。
+- `vstd` と、それが使うクレートは、証明の注釈（`crates/redact`）を読むために、本番のビルドに入る。注釈はビルドで消えるが、その処理（proc macro と `build.rs`）はビルドのときに動く。
+  `deploy.yml` の `wrangler deploy` は、Cloudflare のトークンを環境変数に持ったままビルドするので、このコードもトークンのある環境で動く（ほかの依存の proc macro と `build.rs` も同じ）。
+  - 2026-12-23 に、`vstd` 0.0.0-2026-12-13-1030 と、一緒に `Cargo.lock` に加わったクレートを確かめた。`build.rs`（`vstd` と `verus_prettyplease`）は全文を読み、残りは、通信・外部のコマンドの起動・ファイルの読み書き・環境変数の読み取りを語で検索した。
+    ビルドのときに動くものに、通信・コマンドの起動・ファイルの読み書きは無く（`verus_builtin_macros` の `include!` は、既定で無効の機能でだけ使う）、読む環境変数はビルドの設定だけだった。全文を読んだわけではない。
+  - `vstd` を上げるときは、`Cargo.lock` で変わったクレートも含めて同じことを確かめ直し、ここの版と日付を直す。
+    一緒に加わったクレート（`indexmap` など）だけが上がるときは、ほかの依存と同じ扱いにする（7 日の待ちと lockfile で守り、中身は確かめ直さない）。
 - GitHub Actions は workflow lockfile（`.github/workflows/actions.lock`）で、使う action とその action が使う action を commit に固定する。
 - pnpm は、許可したパッケージのインストール時のスクリプトだけを実行する。

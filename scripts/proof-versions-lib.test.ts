@@ -20,9 +20,10 @@ describe("versionProblems", () => {
   });
 
   test.each([
-    ["vstd だけを上げた", { vstd: "=0.0.0-2026-12-20-0236" }],
-    ["Verus だけを上げた", { verus: "0.2026.12.20.7c69201" }],
-  ])("%sら、失敗する", (_, versions) => {
+    ["vstd だけを上げる", { vstd: "=0.0.0-2026-12-20-0236" }],
+    ["Verus だけを上げる", { verus: "0.2026.12.20.7c69201" }],
+    ["vstd の日付が Verus より 1 日新しい", { vstd: "=0.0.0-2026-12-14-0000" }],
+  ])("%sと、失敗する", (_, versions) => {
     expect(versionProblems(sources(versions))).toEqual([expect.stringContaining("Verus と vstd の版が合っていません")]);
   });
 
