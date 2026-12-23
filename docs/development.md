@@ -132,8 +132,8 @@ commit のときは、lefthook が整形・静的解析・gitleaks・commitlint 
 - 「アプリの規模」の表（`<!-- size:start ... -->` と `<!-- size:end -->` の間）は、`mise run size` が書く。手で直さない。
   - 数え直すときは、`git fetch` の後に `mise run size`（既定で `origin/main` を数える）を実行し、`mise run guide` で作り直して commit する。数え直す PR そのものも数を変えるので、作業中のブランチではなく、その時の main の commit で数え、表にその commit を書く。
   - git で管理しているファイルの一覧と中身を、git から読む（作業中のファイルは見ない）。行数は改行の数（最後の行に改行が無ければ 1 を足す）で、バイナリ（NUL のバイトを含むか、写真などの拡張子）は行数に数えない。
-  - 分類の決まりは `scripts/size-lib.ts` の `RULES` にある。どの決まりにも当たらないファイルがあると失敗するので、ファイルを足したら、どこに数えるかを決めて足す。スキル（`.claude/skills/<名前>/`）は、別枠の 1 行にまとめ、スキルの数（ディレクトリの数）を書く。
-  - 「画面の CSS とアイコン」には `style.css` と `favicon.svg` を、「CI と設定」には Workers の静的アセットのヘッダー（`public/_headers`）を数える。「その他」は `LICENSE` と `THIRD_PARTY_NOTICES.md` だけである。スクリプトは、言語で TypeScript（`scripts/**/*.ts`。`*.test.ts` はテスト）とシェル（`scripts/**/*.sh`）に分け、`scripts/tsconfig.json` は「CI と設定」に数える。`scripts/` のそのほかのファイルは分類できないとして失敗する。
+  - 分類の決まりは `scripts/size-lib.ts` の `RULES` にある。どの決まりにも当たらないファイルがあると失敗するので、ファイルを足したら、どこに数えるかを決めて足す（足し忘れは、`scripts/size-lib.test.ts` のテストが見つける）。スキル（`.claude/skills/<名前>/`）は、別枠の 1 行にまとめ、スキルの数（ディレクトリの数）を書く。
+  - 「画面の CSS とアイコン」には `style.css` と `favicon.svg` を、「CI と設定」には Workers の静的アセットのヘッダー（`public/_headers`）を数える。「その他」は `LICENSE` と `THIRD_PARTY_NOTICES.md` だけである。Verus の注釈と補題（`crates/*/src/`）は、ビルドで消える行も含めて「バックエンド（Rust）の本番」に数え、「証明（Lean）」には `proofs/` の `.lean` だけを数える。スクリプトは、言語で TypeScript（`scripts/**/*.ts`。`*.test.ts` はテスト）とシェル（`scripts/**/*.sh`）に分け、`scripts/tsconfig.json` は「CI と設定」に数える。`scripts/` のそのほかのファイルは分類できないとして失敗する。
   - Rust の本番のファイルの末尾のテストのモジュール（`#[cfg(test)]` の次の行が `mod tests {`）は、行をテストに、ファイルを本番に数える。モジュールがファイルの最後の項目でなければ失敗する。
     別のファイルのテストのモジュールの宣言（`#[cfg(test)]` の次の行が `mod tests;`）は、その 2 行をテストに数える（ファイルの途中にあってよい）。
     行の頭の `#[cfg(...test...)]` の後にモジュールが続くのに、この 2 つの書き方でなければ、本番に数えずに失敗する。
