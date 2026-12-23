@@ -65,7 +65,7 @@ export type Classification = { category: Category | typeof GENERATED | typeof SK
 const RUST_PRODUCTION: Category = "バックエンド（Rust）の本番";
 const RUST_TEST: Category = "バックエンド（Rust）のテスト";
 
-/** ルートに置く設定のファイル。新しいファイルを足したら、ここか、ほかの決まりに足す。 */
+/** ルートに置く設定のファイル（.cargo/config.toml を含む）。新しいファイルを足したら、ここか、ほかの決まりに足す。 */
 const ROOT_CONFIGS = [
   "mise.toml",
   "Cargo.toml",
@@ -81,6 +81,9 @@ const ROOT_CONFIGS = [
   ".editorconfig",
   ".gitignore",
   ".mcp.json",
+  ".cargo/config.toml",
+  "orca.yaml",
+  ".worktreeinclude",
 ];
 
 function exact(paths: string[]): RegExp {

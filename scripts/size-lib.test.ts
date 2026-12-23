@@ -1,4 +1,5 @@
 // scripts/size-lib.ts の単体テスト（mise run test の vitest で実行する）。
+import { execFileSync } from "node:child_process";
 import { describe, expect, test } from "vitest";
 
 import {
@@ -55,6 +56,9 @@ describe("classify", () => {
     ["scripts/tsconfig.json", "CI と設定"],
     [".github/workflows/ci.yml", "CI と設定"],
     ["mise.toml", "CI と設定"],
+    [".cargo/config.toml", "CI と設定"],
+    ["orca.yaml", "CI と設定"],
+    [".worktreeinclude", "CI と設定"],
     ["apps/recipe-box-rs/Cargo.toml", "CI と設定"],
     ["apps/recipe-box-rs/wrangler.toml", "CI と設定"],
     ["apps/recipe-box-rs/public/_headers", "CI と設定"],
@@ -79,6 +83,14 @@ describe("classify", () => {
     ["apps/recipe-box-rs/public/assets/guide/architecture.svg", "生成物"],
   ])("%s は %s", (path, category) => {
     expect(classify(path)).toEqual({ category });
+  });
+
+  // 分類の無いファイルを足したことに、後で数え直すとき（mise run size の失敗）ではなく、足した PR で気づくため。
+  test("リポジトリのどのファイルも、分類の決まりに当たる", () => {
+    const root = new URL("..", import.meta.url);
+    const paths = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" }).split("\0").filter((path) => path !== "");
+    expect(paths.length).toBeGreaterThan(0);
+    expect(paths.filter((path) => classify(path) === undefined)).toEqual([]);
   });
 
   test("スキルは、どのスキルのファイルも別枠のスキルにする", () => {

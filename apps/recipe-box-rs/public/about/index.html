@@ -908,8 +908,8 @@ R2 は無料の範囲を超えると課金されるので、R2 に書く前に D
 </div>
 <h2 id="アプリの規模">アプリの規模</h2>
 <p>git で管理しているファイルを、1 つの commit で数えたファイルの数と行数です。行数は改行で数えた行で、空の行とコメントも数えます。写真などのバイナリは、ファイルの数にだけ数えます。
-Rust の本番のファイルの末尾にあるテストのモジュール（<code>#[cfg(test)] mod tests</code>）は、行をテストに、ファイルを本番に数えます。生成物とスキルは別枠にし、合計に入れません。</p>
-<p>commit <a href="https://github.com/shoji9x9/recipe-box/commit/bbe337a335d6fadd9f1f75baf42e05bd10b40698">bbe337a</a>（2026-11-17）で数えました。数え直すには <code>git fetch</code> の後に <code>mise run size</code> を実行します。</p>
+Rust の本番のファイルの末尾にあるテストのモジュール（<code>#[cfg(test)] mod tests</code>）は、行をテストに、ファイルを本番に数えます。Verus の注釈と補題は本番のコードと同じクレートにあるので、ビルドで消える行も含めて本番に数えます。「証明（Lean）」は Lean のファイルだけです。生成物とスキルは別枠にし、合計に入れません。</p>
+<p>commit <a href="https://github.com/shoji9x9/recipe-box/commit/a82e3919428234bf5beb60febf786b1a8314d6ad">a82e391</a>（2026-12-23）で数えました。数え直すには <code>git fetch</code> の後に <code>mise run size</code> を実行します。</p>
 <div class="scroll" tabindex="0" role="region" aria-label="表（横に動かせる）">
 <table>
 <thead>
@@ -924,14 +924,14 @@ Rust の本番のファイルの末尾にあるテストのモジュール（<co
 <tr>
 <td><strong>アプリ</strong></td>
 <td>バックエンド（Rust）の本番</td>
-<td class="align-right">13</td>
-<td class="align-right">7,070</td>
+<td class="align-right">15</td>
+<td class="align-right">7,327</td>
 </tr>
 <tr>
 <td></td>
 <td>バックエンド（Rust）のテスト</td>
-<td class="align-right">9</td>
-<td class="align-right">8,762</td>
+<td class="align-right">10</td>
+<td class="align-right">8,896</td>
 </tr>
 <tr>
 <td></td>
@@ -955,19 +955,19 @@ Rust の本番のファイルの末尾にあるテストのモジュール（<co
 <td></td>
 <td>画面の JavaScript の本番</td>
 <td class="align-right">3</td>
-<td class="align-right">866</td>
+<td class="align-right">951</td>
 </tr>
 <tr>
 <td></td>
 <td>画面の JavaScript のテスト</td>
 <td class="align-right">3</td>
-<td class="align-right">1,015</td>
+<td class="align-right">1,107</td>
 </tr>
 <tr>
 <td></td>
 <td>画面の CSS とアイコン</td>
 <td class="align-right">2</td>
-<td class="align-right">842</td>
+<td class="align-right">847</td>
 </tr>
 <tr>
 <td></td>
@@ -978,44 +978,50 @@ Rust の本番のファイルの末尾にあるテストのモジュール（<co
 <tr>
 <td></td>
 <td><strong>アプリの小計</strong></td>
-<td class="align-right"><strong>52</strong></td>
-<td class="align-right"><strong>19,429</strong></td>
+<td class="align-right"><strong>55</strong></td>
+<td class="align-right"><strong>20,002</strong></td>
 </tr>
 <tr>
 <td><strong>開発・運用</strong></td>
 <td>スクリプト（TypeScript）の本番</td>
-<td class="align-right">11</td>
-<td class="align-right">2,450</td>
+<td class="align-right">17</td>
+<td class="align-right">3,519</td>
 </tr>
 <tr>
 <td></td>
 <td>スクリプト（TypeScript）のテスト</td>
-<td class="align-right">6</td>
-<td class="align-right">1,025</td>
+<td class="align-right">10</td>
+<td class="align-right">2,296</td>
 </tr>
 <tr>
 <td></td>
 <td>スクリプト（シェル）</td>
-<td class="align-right">2</td>
-<td class="align-right">51</td>
+<td class="align-right">4</td>
+<td class="align-right">87</td>
+</tr>
+<tr>
+<td></td>
+<td>証明（Lean）</td>
+<td class="align-right">6</td>
+<td class="align-right">348</td>
 </tr>
 <tr>
 <td></td>
 <td>CI と設定</td>
-<td class="align-right">31</td>
-<td class="align-right">1,544</td>
+<td class="align-right">38</td>
+<td class="align-right">1,708</td>
 </tr>
 <tr>
 <td></td>
 <td>開発の文書</td>
-<td class="align-right">9</td>
-<td class="align-right">1,441</td>
+<td class="align-right">11</td>
+<td class="align-right">1,754</td>
 </tr>
 <tr>
 <td></td>
 <td>解説の元</td>
-<td class="align-right">9</td>
-<td class="align-right">1,030</td>
+<td class="align-right">10</td>
+<td class="align-right">1,160</td>
 </tr>
 <tr>
 <td></td>
@@ -1032,14 +1038,14 @@ Rust の本番のファイルの末尾にあるテストのモジュール（<co
 <tr>
 <td></td>
 <td><strong>開発・運用の小計</strong></td>
-<td class="align-right"><strong>148</strong></td>
-<td class="align-right"><strong>8,474</strong></td>
+<td class="align-right"><strong>176</strong></td>
+<td class="align-right"><strong>11,805</strong></td>
 </tr>
 <tr>
 <td></td>
 <td><strong>合計</strong></td>
-<td class="align-right"><strong>200</strong></td>
-<td class="align-right"><strong>27,903</strong></td>
+<td class="align-right"><strong>231</strong></td>
+<td class="align-right"><strong>31,807</strong></td>
 </tr>
 </tbody>
 </table>
@@ -1057,18 +1063,18 @@ Rust の本番のファイルの末尾にあるテストのモジュール（<co
 <tbody>
 <tr>
 <td>生成物</td>
-<td class="align-right">11</td>
-<td class="align-right">5,439</td>
+<td class="align-right">14</td>
+<td class="align-right">6,091</td>
 </tr>
 <tr>
 <td>スキル（.claude/skills/ の 6 つ）</td>
 <td class="align-right">69</td>
-<td class="align-right">24,211</td>
+<td class="align-right">24,222</td>
 </tr>
 <tr>
 <td><strong>別枠の合計</strong></td>
-<td class="align-right"><strong>80</strong></td>
-<td class="align-right"><strong>29,650</strong></td>
+<td class="align-right"><strong>83</strong></td>
+<td class="align-right"><strong>30,313</strong></td>
 </tr>
 </tbody>
 </table>
