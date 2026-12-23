@@ -1,0 +1,18 @@
+name = "redact"
+defaultTargets = ["Redact", "redact-model"]
+
+# 警告もエラーにする（`sorry` は、標準では警告だけで通るため）。
+[leanOptions]
+warningAsError = true
+# 定義していない名前（書き間違いなど）を、黙って「任意の値」とみなさない。
+autoImplicit = false
+
+[[lean_lib]]
+name = "Redact"
+# Redact/ の下は、どこからも import されていないファイルも確かめる（Check.lean を外しても飛ばされないように）。
+globs = ["Redact", "Redact.+"]
+
+# 差分テスト（crates/redact/tests/lean_model.rs）が呼ぶ実行ファイル。
+[[lean_exe]]
+name = "redact-model"
+root = "Main"

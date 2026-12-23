@@ -33,13 +33,14 @@ Linux（Windows では WSL）か Apple Silicon の Mac で開発する。
 | `mise run test` | Rust のテストと、JavaScript の単体テスト（vitest。画面と Worker の JavaScript とスクリプト。下の「テスト」）を実行する |
 | `mise run build` | Worker をビルドする |
 | `mise run fmt` | Rust・TOML・Markdown を整形する |
-| `mise run lint` | 整形の確認と静的解析（clippy・taplo・rumdl・actionlint・ghalint・zizmor・shellcheck・JavaScript とテストの型の確認（`tsc`））と、modern-web-guidance のスキルとパッケージの版がそろっているかの確認 |
+| `mise run lint` | 整形の確認と静的解析（clippy・taplo・rumdl・actionlint・ghalint・zizmor・shellcheck・JavaScript とテストの型の確認（`tsc`））と、modern-web-guidance のスキルとパッケージの版・証明に使う Lean と Verus と `vstd` の版がそろっているかの確認 |
 | `mise run pin -- (--local \| --remote) [--unpin] < <ID のファイル>` | ワークスペースに、自動削除と削除から外す印を付ける（外す）。共有のデモに使う管理用のコマンドで、本番（`--remote`）には wrangler の認証が要る。デモの ID を表示やシェルの履歴に残さないよう、ID は標準入力で渡す |
 | `mise run seed -- (--local \| --remote) < <ID のファイル>` | 共有のデモを、サンプルのレシピと写真（`seed/`）の状態に戻す。ローカル（`--local`）では先に別の端末で `mise run dev` を起動しておく。本番（`--remote`）には wrangler の認証が要る。印（`mise run pin`）の付いたワークスペースにだけ入れる。ID は標準入力で渡す |
 | `mise run check-cleanup -- (--local \| --remote)` | 定期の自動削除が 3 時間以内に成功し（D1 の `cleanup_runs`）、消し終えているはずのものが D1 に残っていないかを確かめる。そうでなければ終了コード 1 で止まる（下の「失敗の通知」）。本番（`--remote`）には wrangler の認証が要る |
 | `mise run guide` | アプリの解説（`/about/`）を、`guide/` の元の文章と図から作り直す（下の「解説」）。`mise run lint` は、作り直したものが commit したものと同じかを確かめる |
 | `mise run size [-- --ref <commit>]` | アプリの規模（ファイル数と行数）を、git の commit（既定は `origin/main`）で数え、解説の元（`guide/about.md`）の「アプリの規模」の表を書き換える（下の「解説」） |
 | `mise run mwg -- (search \| list \| retrieve) ...` | Web の作り方の指針（modern-web-guidance）を引く。画面の HTML・CSS・JavaScript を書く前に使う（AGENTS.md の「スキル」）。利用統計を送らず、読むだけのサブコマンドに限る |
+| `mise run proofs` | `redact` の証明（Lean と Verus）と、Lean のモデルとの差分テストを実行する。先に証明用のツールを入れる（[proofs/redact/README.md](../proofs/redact/README.md)） |
 | `mise run audit` | 依存の脆弱性・ライセンス・取得元・署名を調べる（cargo-deny・pnpm audit signatures） |
 
 commit のときは、lefthook が整形・静的解析・gitleaks・commitlint を実行する。
@@ -49,6 +50,7 @@ commit のときは、lefthook が整形・静的解析・gitleaks・commitlint 
 | 対象 | 置く場所 | 仕組み |
 | --- | --- | --- |
 | Rust | 外から呼ぶ API と画面は `apps/recipe-box-rs/src/tests/`。モジュールの中だけの関数は、そのファイルの `#[cfg(test)] mod tests` | `cargo test` |
+| `crates/redact/`（ID を伏せる処理） | 例は `src/lib.rs` の `mod tests`。Lean のモデルとの差分テストは `tests/lean_model.rs` | 例は `cargo test`。証明と差分テストは `mise run proofs`（Lean が要るので、`mise run test` では飛ばす） |
 | 画面の JavaScript（`apps/<app>/public/assets/`） | `apps/<app>/js-tests/<名前>.test.ts` | vitest。happy-dom の DOM で動かす |
 | Worker の中で動く JavaScript（`apps/<app>/src/*.js`。Rust から wasm-bindgen で呼ぶ） | `apps/<app>/js-tests/worker/<名前>.test.ts` | vitest。DOM の無い Node のまま動かす。Workers だけにある機能（`FixedLengthStream` など）は、テストで代わりのものを置き、型は `apps/<app>/src/*.d.ts` に書く |
 | スクリプト（`scripts/` の TypeScript とシェルスクリプト） | `scripts/<名前>.test.ts`（スクリプトの隣） | vitest。Node のまま動かす（シェルスクリプトは、子のプロセスとして動かして確かめる） |
@@ -83,6 +85,7 @@ commit のときは、lefthook が整形・静的解析・gitleaks・commitlint 
 | パス | 内容 |
 | --- | --- |
 | `apps/recipe-box-rs/` | リライト前の Rust の Worker |
+| `crates/redact/` | ログに出す前に ID を伏せる `redact`。アプリが使う本番のコードで、Verus の証明の注釈を含む |
 | `apps/recipe-box-rs/migrations/` | D1 のマイグレーション（テーブルを作る・変える SQL） |
 | `apps/recipe-box-rs/public/` | Workers の静的アセット（CSS・画面の JavaScript・アイコン）。ここに置いたファイルは誰でも取れるので、テストなどを置かない |
 | `apps/recipe-box-rs/js-tests/` | 画面の JavaScript の単体テスト（上の「テスト」）。`worker/` の下は Worker の中で動く JavaScript（`src/*.js`）の単体テスト |
@@ -91,6 +94,8 @@ commit のときは、lefthook が整形・静的解析・gitleaks・commitlint 
 | `guide/` | アプリの解説（`/about/`）の元の文章（`about.md`）と図の元（`*.d2`。`_style.d2` は図に共通する設定） |
 | `scripts/guide.ts` | 解説を作るスクリプト（`mise run guide`）。印からコードを取り出す部分などは `scripts/guide-lib.ts`、単体テストは `scripts/guide-lib.test.ts` |
 | `scripts/size.ts` | アプリの規模を数えて、解説の表を書き換えるスクリプト（`mise run size`）。分類と数え方は `scripts/size-lib.ts` にあり、単体テストは `scripts/size-lib.test.ts` |
+| `proofs/` | 証明の道具（`mise.toml`）と、ID を伏せる `redact` の Lean のモデルと証明（[proofs/redact/README.md](../proofs/redact/README.md)） |
+| `scripts/check-proof-versions.ts` | 証明に使う Lean・Verus・`vstd` の版がそろっているかを確かめる（`mise run lint`）。判定は `scripts/proof-versions-lib.ts` にあり、単体テストは `scripts/proof-versions-lib.test.ts` |
 | `seed/` | デモのサンプルのレシピ（`recipes.json`）と写真（`photos/`。出典と許諾は `photos/SOURCES.md`） |
 | `scripts/mwg.sh` | Web の作り方の指針（modern-web-guidance）を、固定した版で、利用統計を送らずに、読むだけのサブコマンドで引く（`mise run mwg`）。単体テストは `scripts/mwg.test.ts` |
 | `scripts/check-mwg-version.sh` | modern-web-guidance のスキルとパッケージの版がそろっているかを確かめる（`mise run lint`）。単体テストは `scripts/mwg.test.ts` |
@@ -138,7 +143,7 @@ commit のときは、lefthook が整形・静的解析・gitleaks・commitlint 
 
 | workflow | 内容 |
 | --- | --- |
-| `ci.yml` | PR ごとに、静的解析・依存の検査・テスト・ビルドと動作確認・秘密情報の検査を行う |
+| `ci.yml` | PR ごとに、静的解析・依存の検査・テスト・`redact` の証明・ビルドと動作確認・秘密情報の検査を行う |
 | `pr-title.yml` | PR のタイトルが Conventional Commits の形かを調べる（タイトルを直したときにも動く） |
 | `codeql.yml` | Rust のコード・JavaScript と TypeScript・workflow を CodeQL で解析する |
 | `claude-review.yml` | PR を Claude Code でレビューする |
@@ -147,7 +152,7 @@ commit のときは、lefthook が整形・静的解析・gitleaks・commitlint 
 | `dependabot-automerge.yml` | Dependabot の PR のうち、1.0 以上の依存の minor と patch の更新を自動でマージする。GITHUB_TOKEN でのマージでは `deploy.yml` の push が動かないので、マージされるのを待って `deploy.yml` を起動する |
 | `outdated.yml` | mise のツールに新しい版があれば、追跡用の Issue を作る |
 
-main は、ブランチルールで PR を通さない変更と強制 push を禁止し、CI の成功を必須にしている。
+main は、ブランチルールで PR を通さない変更と強制 push を禁止し、CI の成功を必須にしている（`redact` の証明の job は、時間と安定性を見ているところで、まだ必須にしていない）。
 
 D1 のデータベース（`recipe-box`）は、無ければ `deploy.yml` が作る。`wrangler.toml` にはアカウントごとの `database_id` を書かず、wrangler に名前で探させる。
 写真を置く R2 のバケット（`recipe-box-photos`）も、無ければ `deploy.yml` が作る。ローカル（`mise run dev`）では、wrangler が R2 をまねたものを `.wrangler/state` に作る。
@@ -377,6 +382,7 @@ GitHub は、公開リポジトリで 60 日活動が無いと、schedule で動
 | mise の Rust・Node の版と、`worker-build`・`worker`（`=0.9.0`）の固定 | `outdated.yml` の Issue と Dependabot で上げる。`worker-build`（`mise.toml`）と `worker`（`apps/recipe-box-rs/Cargo.toml`）は同じ版にそろえて一緒に上げる |
 | CI の `runs-on: ubuntu-latest` | 指す Ubuntu の版は GitHub が変える。CI が急に落ちたら、まずランナーの版の変化を疑う |
 | 解説の「アプリの規模」の表 | commit のたびに数が変わるが、lint では確かめない。大きな機能を足したときや、利用者に求められたときに、`mise run size` と `mise run guide` で数え直す（上の「解説（/about）」） |
+| 証明の道具の版（`proofs/mise.toml` の Lean と Verus） | `outdated.yml` の Issue で気づく。Verus は、`crates/redact/Cargo.toml` の `vstd`（その Release の `source/vstd/Cargo.toml` に書かれた版。Dependabot の対象から外している）と、その Release の `rust-toolchain.toml` に書かれた版の Rust（ルートの `mise.toml`）を一緒に上げる。Lean は `proofs/redact/lean/lean-toolchain` も直す。Verus と `vstd`、Lean と `lean-toolchain` の食い違いは `mise run lint` が見つける（証明の job も、`vstd` の版を Verus が持つ対応表で確かめる）。Rust の食い違いは証明の job が見つける。上げたら `mise -C proofs lock` と `mise run proofs` を実行する |
 | Cloudflare の Monitors（上の「失敗の通知」） | 設定が消えていないかを毎月見る（上の「毎月」）。beta が終わって dataset や列の名前が変われば、SQL を直し、この文書も直す |
 
 ## 使うのをやめるとき

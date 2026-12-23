@@ -1,0 +1,28 @@
+# ID を伏せる処理の証明の全体。mise run guide が SVG にする（docs/development.md の「解説」）。
+...@_style
+# 線の文字を斜体にしない（_style.d2）。
+(** -> **)[*].style.italic: false
+# 線の文字を、要素の文字と同じ大きさにする（_style.d2）。
+(** -> **)[*].style.font-size: 16
+
+direction: down
+
+# 仕様と本番の redact を幅広くし、Verus の線を、Lean のモデルの横に離してまっすぐ下ろす。
+spec: 仕様（証明したいこと）\n1. 32 文字以上続く ID の文字を残さない\n2. それが無ければ、何も変えない\n3. ID だけを *** にし、ほかは変えない {class: actor; width: 560; height: 110}
+model: Lean のモデル\nredact を Lean で手で写したもの {class: actor; width: 310; height: 80}
+rust: 本番の redact\ncrates/redact（Rust） {class: app; width: 560; height: 80}
+worker: Worker（Wasm）\nログに出す前に ID を伏せる {class: app; width: 280; height: 80}
+
+spec -> model: Lean で証明\n（仕様を満たす）
+# 差分テストは、仕様ではなく 2 つのコードどうしを比べるので、証明の矢印と分けて、両向きの破線にする。
+model <-> rust: 差分テスト\n2 つが同じ動きかを比べる\n（仕様は見ない） {
+  style: {
+    stroke-dash: 4
+    # 上の (** -> **) の設定は両向きの線に効かないので、ここにも書く。
+    stroke: "#6a6a6a"
+    font-size: 16
+    italic: false
+  }
+}
+spec -> rust: Verus で証明\n（仕様を満たす）
+rust -> worker: ビルド（注釈は消える）

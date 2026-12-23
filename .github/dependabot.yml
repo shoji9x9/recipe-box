@@ -13,6 +13,9 @@ updates:
     # 公開から 7 日たっていない版は使わない（mise・pnpm・Cargo の設定とそろえる）。
     cooldown:
       default-days: 7
+    # vstd は Verus（proofs/mise.toml）と一緒に手で上げる（docs/development.md）。片方だけを上げると、CI の Lint（scripts/check-proof-versions.ts）が失敗する。
+    ignore:
+      - dependency-name: "vstd"
 
   # pnpm の依存も "npm" として扱われる。
   - package-ecosystem: "npm"

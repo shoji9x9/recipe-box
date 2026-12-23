@@ -42,6 +42,7 @@ export const GROUPS = [
       "スクリプト（TypeScript）の本番",
       "スクリプト（TypeScript）のテスト",
       "スクリプト（シェル）",
+      "証明（Lean）",
       "CI と設定",
       "開発の文書",
       "解説の元",
@@ -91,7 +92,7 @@ const APP = "apps/recipe-box-rs/";
 /** 分類の決まり。上から順に見て、最初に当たったものにする。 */
 const RULES: { pattern: RegExp; result: Classification }[] = [
   // 生成物（lockfile と、mise run guide が作る解説）。
-  { pattern: exact(["Cargo.lock", "pnpm-lock.yaml", "mise.lock", ".github/workflows/actions.lock"]), result: { category: GENERATED } },
+  { pattern: exact(["Cargo.lock", "pnpm-lock.yaml", "mise.lock", "proofs/mise.lock", ".github/workflows/actions.lock"]), result: { category: GENERATED } },
   { pattern: new RegExp(`^${APP}public/about/`), result: { category: GENERATED } },
   { pattern: new RegExp(`^${APP}public/assets/guide/[^/]+\\.svg$`), result: { category: GENERATED } },
   // 外から入れたスキル。
@@ -99,6 +100,9 @@ const RULES: { pattern: RegExp; result: Classification }[] = [
   // アプリ。
   { pattern: new RegExp(`^${APP}src/tests/`), result: { category: RUST_TEST } },
   { pattern: new RegExp(`^${APP}src/.+\\.rs$`), result: { category: RUST_PRODUCTION } },
+  // アプリが使うクレート（crates/）。Verus の注釈と補題も、同じファイルにあるので本番に数える。
+  { pattern: /^crates\/[^/]+\/tests\/.+\.rs$/, result: { category: RUST_TEST } },
+  { pattern: /^crates\/[^/]+\/src\/.+\.rs$/, result: { category: RUST_PRODUCTION } },
   { pattern: new RegExp(`^${APP}src/[^/]+\\.(js|d\\.ts)$`), result: { category: "バックエンド（JavaScript）の本番" } },
   { pattern: new RegExp(`^${APP}js-tests/worker/`), result: { category: "バックエンド（JavaScript）のテスト" } },
   { pattern: new RegExp(`^${APP}templates/`), result: { category: "画面のテンプレート（HTML）" } },
@@ -113,6 +117,13 @@ const RULES: { pattern: RegExp; result: Classification }[] = [
     pattern: exact([...ROOT_CONFIGS, ".claude/settings.json", "scripts/tsconfig.json", `${APP}Cargo.toml`, `${APP}wrangler.toml`, `${APP}public/_headers`]),
     result: { category: "CI と設定" },
   },
+  // 証明（proofs/）。
+  { pattern: /^proofs\/.+\.lean$/, result: { category: "証明（Lean）" } },
+  { pattern: /^proofs\/.+\/lake-manifest\.json$/, result: { category: GENERATED } },
+  { pattern: /^proofs\/.+\/(lakefile\.toml|lean-toolchain)$/, result: { category: "CI と設定" } },
+  { pattern: /^proofs\/.+\/README\.md$/, result: { category: "開発の文書" } },
+  { pattern: exact(["proofs/mise.toml"]), result: { category: "CI と設定" } },
+  { pattern: /^crates\/[^/]+\/Cargo\.toml$/, result: { category: "CI と設定" } },
   { pattern: /^\.github\//, result: { category: "CI と設定" } },
   { pattern: /^\.config\/skills\//, result: { category: "CI と設定" } },
   // scripts/ のそのほかのファイル（JavaScript など）は、分類できないとして失敗させる。
