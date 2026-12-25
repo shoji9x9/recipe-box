@@ -94,9 +94,22 @@ jobs:
               --jq ".[] | select($people or $bot) | \"### \\(.user.login)（\\(.created_at)、\\(.path):\\(.line // .original_line)、id \\(.id)、返信先 \\(.in_reply_to_id // \"なし\")）\\n\\n\\(.body)\\n\""
           } > "$dir/pr.md"
           gh pr diff "$PR" --repo "$REPO" > "$dir/pr.diff"
+      # Action が Sonnet 5.6 対応の Claude Code を同梱するまで、公式リリースの CLI を使う。
+      - name: Install pinned Claude Code
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/claude-review-cli"
+          cd "$RUNNER_TEMP/claude-review-cli"
+          curl --fail --silent --show-error --location --retry 3 \
+            --output claude.tar.gz \
+            https://github.com/anthropics/claude-code/releases/download/v2.1.354/claude-linux-x64.tar.gz
+          printf '%s  %s\n' cb7b59a920a550d04aae0d30a42584387b2f165ceb8443142467417b376045ec claude.tar.gz | sha256sum --check
+          tar -xzf claude.tar.gz claude
+          ./claude --version
       - uses: anthropics/claude-code-action@v1.0.298
         id: review
         with:
+          path_to_claude_code_executable: ${{ runner.temp }}/claude-review-cli/claude
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
           prompt: |
@@ -126,6 +139,7 @@ jobs:
           # Bash は与えない。コメントを読む道具（gh pr view）や、ファイルを読んで送れる道具（gh pr comment）を使わせないため（上の説明）。
           # Read・Grep・Glob は allowedTools に書かない。書くと、作業ディレクトリと --add-dir の外も読めるようになる（上の説明）。
           claude_args: >-
+            --model claude-sonnet-5-6
             --setting-sources user
             --strict-mcp-config
             --permission-mode default

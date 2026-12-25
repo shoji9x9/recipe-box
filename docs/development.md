@@ -146,7 +146,7 @@ commit のときは、lefthook が整形・静的解析・gitleaks・commitlint 
 | `ci.yml` | PR ごとに、静的解析・依存の検査・テスト・`redact` の証明・ビルドと動作確認・秘密情報の検査を行う |
 | `pr-title.yml` | PR のタイトルが Conventional Commits の形かを調べる（タイトルを直したときにも動く） |
 | `codeql.yml` | Rust のコード・JavaScript と TypeScript・workflow を CodeQL で解析する |
-| `claude-review.yml` | PR を Claude Code でレビューする |
+| `claude-review.yml` | PR を Claude Code でレビューする。モデルは [workflow の `--model`](../.github/workflows/claude-review.yml) で指定する |
 | `seed-demo.yml` | 毎日 UTC の 19 時（日本時間の 4 時）に、共有のデモを seed で入れ直す（手でも実行できる）。別の job で、定期の自動削除が最近に成功し、消し終えているはずのものが残っていないかを確かめる（下の「失敗の通知」） |
 | `deploy.yml` | main に入った変更を Cloudflare Workers へデプロイする。D1 と R2 のバケットが無ければ作り、先に D1 にマイグレーションを当てる。デプロイの後に、本番の API・トップの画面・静的アセットが 200 を返すかを、GET で確かめる |
 | `dependabot-automerge.yml` | Dependabot の PR のうち、1.0 以上の依存の minor と patch の更新を自動でマージする。GITHUB_TOKEN でのマージでは `deploy.yml` の push が動かないので、マージされるのを待って `deploy.yml` を起動する |
@@ -340,6 +340,9 @@ GitHub の Settings → Environments に、次の値を置く。
 
 値が無い間、`deploy.yml` は何もせずに終わり、`seed-demo.yml` と `claude-review.yml` は失敗する。
 
+レビューには、OAuth トークンの発行元で指定したモデルを利用できることも必要になる。
+実行後は `Claude review` のログで、CLI のバージョンと、Action が出力する `modelUsage` のモデル ID を確かめる。
+
 Environment `production` は、「Deployment branches and tags」を「Selected branches and tags」にし、`main` だけを許す。
 本番のトークンとデモの ID を、レビューを経て main に入ったコードにだけ渡すためである（ほかのブランチから `workflow_dispatch` で動かしたり、ブランチの workflow が `environment: production` を名乗ったりしても渡さない）。
 これを守るのは Environment の設定である（ブランチの workflow は、自分の手順を書き換えられるため）。`deploy.yml` と `seed-demo.yml` は、誤って main 以外から手で動かしたときに気付けるよう、最初の手順で失敗する。
@@ -374,6 +377,7 @@ GitHub は、公開リポジトリで 60 日活動が無いと、schedule で動
 
 | もの | すること |
 | --- | --- |
+| `claude-review.yml` で固定した Claude Code の CLI | 固定版は Dependabot と `outdated.yml` の更新対象外。Action が固定版と同じか新しい CLI を同梱するようになったら、取得の step と `path_to_claude_code_executable` を外す |
 | `wrangler.toml` の `compatibility_date` | ふだんは上げない（古い日付のままでも動き続ける）。上げるときは、その間に既定になる compatibility flag（[一覧](https://developers.cloudflare.com/workers/configuration/compatibility-flags/)）を読み、挙動が変われば `fix:` の PR にする |
 | Cloudflare のデプロイのトークン（`CLOUDFLARE_API_TOKEN`） | 期限を付けたなら、切れる前に、同じ権限（上の「デプロイとレビューの準備」）で作り直し、Environment `production` の secret を差し替えて、古いトークンを消す |
 | `CLAUDE_CODE_OAUTH_TOKEN` | `claude setup-token` で作ったトークンには期限がある。切れると `claude-review.yml` が失敗するので、作り直して Environment `claude-review` の secret を差し替える |
