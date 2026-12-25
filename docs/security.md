@@ -130,7 +130,7 @@ Worker の CPU 時間を抑えるため、ファイルの頭の部分（画像�
   - Cargo: `.cargo/config.toml` の `registry.global-min-publish-age = "7 days"`（Rust 1.100 から）。依存を足すときと `cargo update` のときに、これより新しい版を選ばない。
     `cargo update --precise` で版を指定しても断るので、脆弱性を直す版でも 7 日待つ。Dependabot の security update が、この設定のために作れないこともある。
     急ぎで要るときは、理由を PR に書いたうえで、その 1 回だけ `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p <クレート> --precise <版>` で入れる（設定は消さない）。
-- 依存はすべて lockfile で固定する（`Cargo.lock`・`pnpm-lock.yaml`・`mise.lock`・`proofs/mise.lock`）。CI は lockfile と食い違うと失敗する。
+- パッケージと mise のツールは lockfile で固定する（`Cargo.lock`・`pnpm-lock.yaml`・`mise.lock`・`proofs/mise.lock`）。CI は lockfile と食い違うと失敗する。
   mise が `cargo install` で入れる worker-build は、配布元の `Cargo.lock` に従って `--locked` でビルドされる。ただし `cargo install` は Cargo の待ち日数の設定を使わないので、worker-build の版は公開から 7 日たったものを手で選ぶ。
 - `vstd` と、それが使うクレートは、証明の注釈（`crates/redact`）を読むために、本番のビルドに入る。注釈はビルドで消えるが、その処理（proc macro と `build.rs`）はビルドのときに動く。
   `deploy.yml` の `wrangler deploy` は、Cloudflare のトークンを環境変数に持ったままビルドするので、このコードもトークンのある環境で動く（ほかの依存の proc macro と `build.rs` も同じ）。
@@ -139,4 +139,6 @@ Worker の CPU 時間を抑えるため、ファイルの頭の部分（画像�
   - `vstd` を上げるときは、`Cargo.lock` で変わったクレートも含めて同じことを確かめ直し、ここの版と日付を直す。
     一緒に加わったクレート（`indexmap` など）だけが上がるときは、ほかの依存と同じ扱いにする（7 日の待ちと lockfile で守り、中身は確かめ直さない）。
 - GitHub Actions は workflow lockfile（`.github/workflows/actions.lock`）で、使う action とその action が使う action を commit に固定する。
+- PR レビュー用の Claude Code CLI は GitHub Releases から直接取得するため、[レビューの workflow](../.github/workflows/claude-review.yml) に版と SHA-256 を固定し、実行前に照合する。
+  Dependabot と `outdated.yml` の対象外なので、脆弱性を直す版も手で上げる。版を上げるときは、公式の公開日から 7 日たっていることと配布物の SHA-256 を確かめる。
 - pnpm は、許可したパッケージのインストール時のスクリプトだけを実行する。
