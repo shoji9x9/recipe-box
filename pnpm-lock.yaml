@@ -198,8 +198,8 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       chrome-devtools-mcp:
-        specifier: 1.16.0
-        version: 1.16.0
+        specifier: 1.17.0
+        version: 1.17.0
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
@@ -1064,8 +1064,8 @@ packages:
     resolution: {integrity: sha512-dLitG79d+GV1Nb/VYcCDFivJeK1hiukt9QjRNVOsUtTy1rR1YJsmpGGTZ3qJos+uw7WmWF4wUwBd9jxjocFC2w==}
     engines: {node: ^12.17.0 || ^14.13 || >=16.0.0}
 
-  chrome-devtools-mcp@1.16.0:
-    resolution: {integrity: sha512-0t1cGc7vJ/msIvAqCklLOA7APphfSSkwdzQiO7wYbLXoJD1aswPfiBpR3K271i/5/6Den7seXCnkeXGVO0G1aw==}
+  chrome-devtools-mcp@1.17.0:
+    resolution: {integrity: sha512-ak40ip3Q5hp9U45Dta4nKM1rmG1PhKO66JoQvR1jCdfqK8m/HWPxEhXC9LZT4VVenAUkNjkfnYCjrisX53rHPg==}
     engines: {node: ^20.19.0 || ^22.12.0 || >=23}
     hasBin: true
     peerDependencies:
@@ -2345,7 +2345,7 @@ snapshots:
 
   chalk@5.3.0: {}
 
-  chrome-devtools-mcp@1.16.0: {}
+  chrome-devtools-mcp@1.17.0: {}
 
   cliui@9.0.1:
     dependencies:
