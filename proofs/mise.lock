@@ -53,83 +53,82 @@ url = "https://github.com/verus-lang/verus/releases/download/release/0.2026.12.1
 url_api = "https://api.github.com/repos/verus-lang/verus/releases/assets/879690296"
 
 [[tools.lean]]
-version = "4.37.0"
+version = "4.37.1"
 backend = "github:leanprover/lean4"
-specifiers = ["4.37.0"]
+specifiers = ["4.37.1"]
 
 [tools.lean.options]
 asset_pattern = "lean-*-linux_aarch64.tar.zst"
 
 [tools.lean."platforms.linux-arm64"]
-checksum = "sha256:fa099aaa5180a3fe5ee9765eacab0db88f4c7c510b39fe01d03095643fef0483"
+checksum = "sha256:58a922df91f3ffb084639f0cacc2cf370716c520a41d26c2a4da7e22fc31078f"
 checksum_source = "mise-versions"
-url = "https://github.com/leanprover/lean4/releases/download/v4.37.0/lean-4.37.0-linux_aarch64.tar.zst"
-url_api = "https://api.github.com/repos/leanprover/lean4/releases/assets/881831255"
+url = "https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux_aarch64.tar.zst"
+url_api = "https://api.github.com/repos/leanprover/lean4/releases/assets/896056345"
 
 [tools.lean."platforms.linux-arm64-musl"]
-checksum = "sha256:fa099aaa5180a3fe5ee9765eacab0db88f4c7c510b39fe01d03095643fef0483"
+checksum = "sha256:58a922df91f3ffb084639f0cacc2cf370716c520a41d26c2a4da7e22fc31078f"
 checksum_source = "mise-versions"
-url = "https://github.com/leanprover/lean4/releases/download/v4.37.0/lean-4.37.0-linux_aarch64.tar.zst"
-url_api = "https://api.github.com/repos/leanprover/lean4/releases/assets/881831255"
+url = "https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux_aarch64.tar.zst"
+url_api = "https://api.github.com/repos/leanprover/lean4/releases/assets/896056345"
 
 [[tools.lean]]
-version = "4.37.0"
+version = "4.37.1"
 backend = "github:leanprover/lean4"
-specifiers = ["4.37.0"]
+specifiers = ["4.37.1"]
 
 [tools.lean.options]
 asset_pattern = "lean-*-linux.tar.zst"
 
 [tools.lean."platforms.linux-x64"]
-checksum = "sha256:7b808df6098591a7f3ce1d473e7a6d55043683fc9fb35242db744ce871f25a43"
-checksum_source = "mise-versions"
-url = "https://github.com/leanprover/lean4/releases/download/v4.37.0/lean-4.37.0-linux.tar.zst"
-url_api = "https://api.github.com/repos/leanprover/lean4/releases/assets/881831258"
+checksum = "sha256:dd354d8f12414de3ca9c53290c70c38f4272bd6d6c9b659da24fd3438873bea1"
+url = "https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.tar.zst"
+url_api = "https://api.github.com/repos/leanprover/lean4/releases/assets/896056344"
 
 [tools.lean."platforms.linux-x64-musl"]
-checksum = "sha256:7b808df6098591a7f3ce1d473e7a6d55043683fc9fb35242db744ce871f25a43"
+checksum = "sha256:dd354d8f12414de3ca9c53290c70c38f4272bd6d6c9b659da24fd3438873bea1"
 checksum_source = "mise-versions"
-url = "https://github.com/leanprover/lean4/releases/download/v4.37.0/lean-4.37.0-linux.tar.zst"
-url_api = "https://api.github.com/repos/leanprover/lean4/releases/assets/881831258"
+url = "https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.tar.zst"
+url_api = "https://api.github.com/repos/leanprover/lean4/releases/assets/896056344"
 
 [[tools.lean]]
-version = "4.37.0"
+version = "4.37.1"
 backend = "github:leanprover/lean4"
-specifiers = ["4.37.0"]
+specifiers = ["4.37.1"]
 
 [tools.lean.options]
 asset_pattern = "lean-*-darwin_aarch64.tar.zst"
 
 [tools.lean."platforms.macos-arm64"]
-checksum = "sha256:c2873ef9f2c3432ce57ae33a5a177cc5bb3a1e7d566c154ba3af5b85f0c68676"
+checksum = "sha256:0df6123af7fc756bd9f5688afebf700f1bf6412d997e581b27e341afb45c8a75"
 checksum_source = "mise-versions"
-url = "https://github.com/leanprover/lean4/releases/download/v4.37.0/lean-4.37.0-darwin_aarch64.tar.zst"
-url_api = "https://api.github.com/repos/leanprover/lean4/releases/assets/881831253"
+url = "https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-darwin_aarch64.tar.zst"
+url_api = "https://api.github.com/repos/leanprover/lean4/releases/assets/896056346"
 
 [[tools.lean]]
-version = "4.37.0"
+version = "4.37.1"
 backend = "github:leanprover/lean4"
-specifiers = ["4.37.0"]
+specifiers = ["4.37.1"]
 
 [tools.lean.options]
 asset_pattern = "lean-*-darwin.tar.zst"
 
 [tools.lean."platforms.macos-x64"]
-checksum = "sha256:2d127193f96664b160b56e6f90e94c054e3835f068161a3c38eeb055f8802c20"
+checksum = "sha256:ec5de78c1ee5749b68de230e7181211d99ab79517b674d63f05ddeee94682b27"
 checksum_source = "mise-versions"
-url = "https://github.com/leanprover/lean4/releases/download/v4.37.0/lean-4.37.0-darwin.tar.zst"
-url_api = "https://api.github.com/repos/leanprover/lean4/releases/assets/881831260"
+url = "https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-darwin.tar.zst"
+url_api = "https://api.github.com/repos/leanprover/lean4/releases/assets/896056347"
 
 [[tools.lean]]
-version = "4.37.0"
+version = "4.37.1"
 backend = "github:leanprover/lean4"
-specifiers = ["4.37.0"]
+specifiers = ["4.37.1"]
 
 [tools.lean.options]
 asset_pattern = "lean-*-windows.tar.zst"
 
 [tools.lean."platforms.windows-x64"]
-checksum = "sha256:ce49bad976f054ddb12b1e5134ec117b88f4ae40071676f6924b00d5c53a4886"
+checksum = "sha256:a1e619c20898254ca487566410ff56fcaf896c8ce7e93a6dcd73119dcd66bdc1"
 checksum_source = "mise-versions"
-url = "https://github.com/leanprover/lean4/releases/download/v4.37.0/lean-4.37.0-windows.tar.zst"
-url_api = "https://api.github.com/repos/leanprover/lean4/releases/assets/881831266"
+url = "https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-windows.tar.zst"
+url_api = "https://api.github.com/repos/leanprover/lean4/releases/assets/896056349"
