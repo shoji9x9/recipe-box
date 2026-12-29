@@ -3,7 +3,7 @@
 # [settings] の値（7 日の待ち・lockfile）と Rust は、ルートの mise.toml のものが使われる。
 [tools]
 # redact/lean/lean-toolchain（エディターが読む）と同じ版にする（違えば mise run lint が失敗する）。
-lean = "4.37.0"
+lean = "4.37.1"
 # crates/redact/Cargo.toml の vstd と一緒に上げる（合っていなければ mise run lint が失敗する）。この版は Rust 1.100.1 だけで動く。
 # bin_path は Linux（x64）のもの。ほかの OS では、ディレクトリの名前が違うので動かない。
 "github:verus-lang/verus" = { version = "0.2026.12.13.c2ee748", version_prefix = "release/", bin_path = "verus-x86-linux" }
