@@ -8,8 +8,8 @@ scripts:
     bash "${ORCA_ROOT_PATH:-$(git worktree list --porcelain | sed -n '1s/^worktree //p')}/scripts/orca-setup.sh"
   archive: |
     bash "${ORCA_ROOT_PATH:-$(git worktree list --porcelain | sed -n '1s/^worktree //p')}/scripts/orca-archive.sh"
-# 作成の画面のエージェントは、セットアップが終わってから起動する（Issue の URL を入力欄に入れるだけで送らない）。
-# Issue への着手は、scripts/orca-start-issue.ts が同じエージェントを指示付きで起動して始める。
-# issueCommand は、Issue の一覧から作るときに使われないので書かない。
+# エージェントは、Orca が作成画面で書いた指示と Issue の URL を付けて起動する（scripts/orca-setup.sh は起動しない）。
+# 依存のインストールが終わってから作業を始めるよう、セットアップの終わりを待たせる。
+# issueCommand は書かない（理由は docs/orca-workspace.md）。
 setupAgentStartupPolicy: wait-for-setup
 # defaultTabs は書かない。ターミナルはセットアップのもの（Setup）で足りるため（docs/orca-workspace.md の「作る」）。
