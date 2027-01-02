@@ -9,13 +9,12 @@ Orca が読む設定は、リポジトリの直下の `orca.yaml` と `.worktree
 | --- | --- | --- |
 | `orca.yaml` | `scripts.setup` | ワークスペースを作った後に、primary checkout の `scripts/orca-setup.sh` を実行する |
 | `orca.yaml` | `scripts.archive` | ワークスペースを削除する前に、primary checkout の `scripts/orca-archive.sh` を実行する |
-| `orca.yaml` | `setupAgentStartupPolicy` | `wait-for-setup` にして、依存のインストールが終わってからエージェントを起動する |
+| `orca.yaml` | `setupAgentStartupPolicy` | `wait-for-setup` にして、作成画面で選んだエージェントに、セットアップが終わってから作業を始めさせる |
 | `.worktreeinclude` | — | git が無視するローカルの設定のうち、新しいワークスペースにコピーするもの（下の「コピーするファイル」） |
 
 設定の項目と書き方は、Orca のドキュメント（<https://orca.dev/docs/model/orca-yaml>）にある。
 `orca.yaml` に `issueCommand`（Issue から作るときにエージェントへ渡す最初の指示）は書かない。
-Issue の一覧から作ると、Orca は `issueCommand` を使わず、エージェントのチャットの入力欄に Issue の URL を入れるだけで送らないため（[shoji9x9/quipcam#217](https://github.com/shoji9x9/quipcam/issues/217) で確かめた）。
-着手の指示は、セットアップが、選んだエージェントを起動するときに渡す（下の「作る」）。
+作成画面で書いた指示を、Orca が Issue の URL を付けてエージェントに送るので、要らない（下の「作る」）。
 
 ### Orca の設定
 
@@ -45,43 +44,58 @@ Issue と PR は、PR の本文の `Closes #<番号>` で結び付ける。
 
 ## 作る
 
-1. Orca の画面で、Issue からワークスペースを作る画面を開き、対象の Issue を選ぶ。
-2. エージェント（Claude Code など）を選び、作成する。
+1. Orca の作成画面の入力欄で `#` を入力し、対象の Issue を選ぶ。
+   Issue の URL は貼らない。URL を貼るだけでは Issue がワークスペースに紐付かず、タブが開かない。
+2. エージェント（Claude Code など）を選ぶ。
+3. 指示に「この Issue に着手して」と書く。追加の指示があれば、続けて書く。注記の欄に書いても、セットアップはエージェントに渡さない。
+4. 送信する。
+
+Orca は、指示の後に空行と Issue の URL を付けて、選んだエージェントに送る（Orca 1.4.326 で確かめた）。エージェントは、セットアップが終わってから作業を始める。
+指示を書かずに Issue だけを選ぶと、Orca は URL をエージェントの入力欄に入れるだけで送らないので、作業は始まらない。
+そのときは、入力欄の URL の前に指示を書き足して送る。
+ブランチは Orca が作ったものをそのまま使う。AGENTS.md に決まりがあるので、指示には書かなくてよい。
+
+CLI で作るときは、`orca worktree create --issue <番号> --agent <エージェント> --prompt <指示>` のように指示を付ける。Orca は URL を足さないので、指示の後に空行と Issue の URL も書く。
 
 Orca が作ったワークスペースで、primary checkout の `scripts/orca-setup.sh` が次のことを行う。
 
 1. ワークスペースの commit が `origin/main` に入っているかを確かめ、入っていなければ何もせずに失敗する。
    `mise install`・`pnpm install` は、ワークスペースの `mise.toml`・`package.json` に書かれたコードを動かす。公開リポジトリなので、fork の PR などのブランチは誰でも作れるため、main に取り込まれた commit でだけ動かす。
-   main より進んだブランチ（PR など）でワークスペースを作ったときは、中身を確かめてから、ターミナルで `mise trust`・`mise install`・`pnpm install` を実行する。
+   main より進んだブランチ（自分の PR など）でワークスペースを作ったときは、中身を確かめてから、ターミナルで `mise trust`・`mise install`・`pnpm install` を実行する。
    スクリプトをブランチで書き換えてこの確認を外せないよう、`orca.yaml` は primary checkout のスクリプトを指す。
    Orca が setup のときに、primary checkout とワークスペースのどちらの `orca.yaml` を読むかは、Orca のドキュメントに書かれていない。
-   ワークスペースのものを読むなら、ブランチで `orca.yaml` を書き換えてこの確認を外せるので、信頼できない PR のワークスペースは Orca で作らない。
+   ワークスペースのものを読むなら、ブランチで `orca.yaml` を書き換えてこの確認を外せる。
+   この確認が止めるのは、セットアップが依存を入れることだけで、エージェントは止めない（下の「信頼できない PR」）。
 2. `mise trust`・`mise install`・`pnpm install --frozen-lockfile` を実行する（`pnpm install` が lefthook の git フックも有効にする）。
-3. ワークスペースに紐付いた GitHub の Issue を `orca reference list` で調べ、`orca tab create` で内蔵ブラウザのタブに開く（`scripts/orca-start-issue.ts`。4 も同じ）。
+3. ワークスペースに紐付いた GitHub の Issue を `orca reference list` で調べ、`orca tab create` で内蔵ブラウザのタブに開く（`scripts/orca-open-issue.ts`）。
    Orca は Issue の番号だけを返し、URL を返さないことがあるので、そのときは番号を、ワークスペースのリポジトリ（`orca reference list` が一緒に返す `worktree` の `projectId`）の Issue とみなして URL を組み立てる。
-4. 作成の画面で選んだエージェント（同じく `worktree` の `createdWithAgent`）を、`orca agent launch --agent <エージェント> --prompt "<指示>"` で起動する。
-   指示は「`<Issue の URL>` に着手して下さい。Orca が作った今のブランチで作業し、別のブランチを作らないで下さい。」で、どのエージェントでも通じる、ふつうの文にしている。
-   作成の画面で入力した注記（`worktree.comment`）が空白以外の文字を含む文字列なら、この文の後に、利用者の追加の指示として扱うことを明記して注記を付ける。
-   着手の指示と注記は一つの `--prompt` 引数で渡し、末尾の改行・引用符・ドル記号もそのまま残す。
-   `--surface` を付けないので、Chat と CLI のどちらで起動するかは、Orca の設定に従う。
-   `orca agent launch` がセットアップの終わりを待ってセットアップが止まらないように、60 秒の上限を置く。
 
-1 か 2 が失敗すると、セットアップは失敗し、エージェントは起動しない。
-3 と 4 は作業の補助なので、紐付きを取得できないとき・タブを開けないとき・エージェントを起動できないとき（上限に達したときも）は、警告を出してセットアップを終える。
-`scripts/orca-start-issue.ts` はワークスペースのものを動かすので、それが無いとき（primary checkout と版がずれたときなど）や異常終了したときも、警告を出してセットアップを終える。
-起動できなかったときと上限に達したとき（Orca が起動を受け付けた後かもしれない）は、警告に出た指示を、エージェントが起動していないことを確かめてから手で送る。
-注記を入力したときは、警告に含まれる注記も消さずに指示と一緒に送る。
+エージェントは起動しない。Orca が作成画面の指示を付けて起動するので、セットアップも起動すると、同じ Issue で 2 つのエージェントが動く。
+
+3 は作業の補助なので、紐付きを取得できないときとタブを開けないときは、警告を出してセットアップを終える。
+`scripts/orca-open-issue.ts` はワークスペースのものを動かすので、それが無いとき（primary checkout と版がずれたときなど）や異常終了したときも、警告を出してセットアップを終える。
+primary checkout が古いままだと、毎回この警告が出てタブが開かないことがあるので、primary checkout の main を `git pull` で最新にしておく。
 Orca が返した Issue の URL が GitHub の Issue のページでなければ、番号があっても URL を組み立てず、その紐付きを使わない（別のリポジトリの Issue かもしれないため）。
-Issue が紐付いていないときと、作成の画面でエージェントを選ばなかったときは、エージェントを起動しない。
-
-Issue の一覧から作ると、作成の画面で選んだエージェントのチャットも開くが、その入力欄には Issue の URL が入っているだけで、送られない。
-このチャットは、最初のメッセージを送るまでエージェントのセッションにならず、外から指示を送れない。
-そのため、4 で同じエージェントを別に起動し、そちらが Issue の作業を始める（[shoji9x9/quipcam#224](https://github.com/shoji9x9/quipcam/pull/224) と同じ方法）。
-入力欄に URL が入っただけのチャットは使わないので、送らずに閉じる。送ると、同じ Issue で 2 つのエージェントが動く。
-セットアップは、エージェントがすでに指示を受け取ったかを見分けられないので、Issue とエージェントを指定して作ったワークスペースでは、いつもエージェントを起動する。
-そのため、CLI で `orca worktree create --issue <番号> --agent <エージェント> --prompt <指示>` のように指示も付けて作ると、同じ Issue で 2 つのエージェントが動く。CLI で作るときは `--prompt` を付けない。
 
 ターミナルはセットアップのもの（Setup）で足りるので、`orca.yaml` に `defaultTabs` を書かず、ターミナルのタブを足さない。ほかのターミナルが要るときは、画面から開く。
+
+### セットアップが失敗したとき
+
+1 か 2 が失敗すると、セットアップは失敗する。
+それでも Orca はエージェントに指示を送るので（Orca 1.4.326 で、Claude Code を使って確かめた）、依存がそろわないまま作業が始まる。
+「Setup」のターミナルに失敗が出ていたら、次のように対処する。
+
+1. エージェントを止める。
+2. 原因を直す。`origin/main` に入っていない commit で失敗したときは、上の 1 のとおり、中身を確かめてから手で依存を入れる。
+   ほかの失敗なら、ワークスペースで `bash <primary checkout のパス>/scripts/orca-setup.sh` を実行し直す。
+3. エージェントに、作業を続けるよう送る。
+
+### 信頼できない PR
+
+信頼できない PR（fork の PR など）のブランチからは、Orca でワークスペースを作らない。
+セットアップは依存を入れずに失敗するが、指示を書いて作っていれば、エージェントはそのワークスペースで動く。指示を書いていなくても、エージェントを選んで作れば、起動するときにブランチの設定が読まれるおそれがある。
+エージェントは、ブランチにある `AGENTS.md`・`CLAUDE.md`・`.claude/`（フックなど）・`.mcp.json` を読むので、PR の作者が書いた指示やコマンドが動くおそれがある。
+中身は、GitHub の画面か `gh pr diff` で読む。
 
 ## 削除する
 
