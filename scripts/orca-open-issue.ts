@@ -23,7 +23,7 @@ type IssueRef = { url: string | undefined; number: string | undefined };
 
 /**
  * `orca reference list` の出力の references から、最初の GitHub の Issue の URL か番号を取り出す。無ければ undefined。
- * Orca は Issue の番号だけを返し、URL を返さないことがある（Orca 1.4.302 で確かめられている。shoji9x9/quipcam#217）。
+ * Orca は Issue の番号だけを返し、URL を返さないことがある（Orca 1.4.302 で確かめた）。
  */
 function issueRef(refs: unknown): IssueRef | undefined {
   if (!Array.isArray(refs)) return undefined;
